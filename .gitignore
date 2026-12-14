@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.log
+*.zip
+*.xpi
+*.crx
+*.pem
+fixtures/live/
+*.har
+.DS_Store

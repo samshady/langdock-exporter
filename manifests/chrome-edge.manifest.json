@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "Data Exporter for Langdock",
+  "version": "0.1.0",
+  "description": "Local-first, read-only exporter for your own Langdock chats, projects, Canvas docs, files, skills, agents, and workflows. Independent tool, not affiliated with Langdock GmbH.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "unlimitedStorage",
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://app.langdock.com/*",
+    "https://langdockprodstg.blob.core.windows.net/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Data Exporter for Langdock"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://app.langdock.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://app.langdock.com https://langdockprodstg.blob.core.windows.net;"
+  }
+}
