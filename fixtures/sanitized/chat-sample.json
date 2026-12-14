@@ -1,0 +1,87 @@
+{
+  "conversation": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "name": "Example Architecture Review",
+    "model": "00000000-0000-4000-8000-000000000099",
+    "modelMode": "standard",
+    "assistantId": null,
+    "pinned": null,
+    "extendedThinkingEnabled": true,
+    "reasoningEffort": "medium",
+    "contextWindowMode": "standard",
+    "isSharedViaProject": false,
+    "creator": {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Example User"
+    }
+  },
+  "messages": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "role": "user",
+      "parts": [
+        {
+          "type": "text",
+          "text": "Review the attached Q4 summary and check current specs."
+        }
+      ],
+      "metadata": {
+        "createdAt": "2026-12-10T10:00:00.000Z",
+        "threadId": "00000000-0000-4000-8000-000000000001",
+        "parentId": null,
+        "modelProvider": "anthropic",
+        "modelName": "Claude Sonnet",
+        "attachments": [
+          {
+            "id": "00000000-0000-4000-8000-000000000201",
+            "name": "q4-summary.pdf"
+          }
+        ],
+        "hidden": false
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "role": "assistant",
+      "parts": [
+        {
+          "type": "step-start"
+        },
+        {
+          "type": "reasoning",
+          "text": "I should inspect the specification via web search first."
+        },
+        {
+          "type": "tool-web_search",
+          "toolCallId": "call_001",
+          "input": { "query": "example spec 2026" },
+          "state": "output-available",
+          "output": { "results": [{ "title": "Spec 2026" }] }
+        },
+        {
+          "type": "text",
+          "text": "Everything matches the 2026 specification."
+        }
+      ],
+      "metadata": {
+        "createdAt": "2026-12-10T10:00:12.000Z",
+        "threadId": "00000000-0000-4000-8000-000000000001",
+        "parentId": "00000000-0000-4000-8000-000000000101",
+        "modelProvider": "anthropic",
+        "modelName": "Claude Sonnet",
+        "hidden": false
+      }
+    }
+  ],
+  "files": [
+    {
+      "path": "/mnt/data/q4-summary.pdf",
+      "_metadata": {
+        "name": "q4-summary.pdf",
+        "sizeInKb": 42,
+        "mimeType": "application/pdf",
+        "attachmentId": "00000000-0000-4000-8000-000000000201"
+      }
+    }
+  ]
+}

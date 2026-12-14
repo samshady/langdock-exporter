@@ -1,26 +1,20 @@
 import { safeGet } from "../../core/safe-get.js";
 import { RateLimitRetryError, RequestQueue } from "../../core/request-queue.js";
 
-// Read-only tRPC query helper for app.langdock.com.
-// Uses HTTP GET exclusively via safeGet() so mutations cannot be issued.
+// Read-only tRPC and same-origin storage client for app.langdock.com.
+// Every request goes through safeGet() (strictly GET, same-origin credentials).
 
 export function buildTrpcGetUrl(
   procedure: string,
   input?: Record<string, unknown>,
-  useBatch: boolean = true,
 ): string {
   const cleanProc = procedure.replace(/^\/+/, "");
   const base = `https://app.langdock.com/api/trpc/${encodeURIComponent(cleanProc)}`;
-  const params = new URLSearchParams();
-
-  if (useBatch) {
-    params.set("batch", "1");
-    const wrapped = input ? { "0": { json: input } } : { "0": { json: null } };
-    params.set("input", JSON.stringify(wrapped));
-  } else if (input !== undefined) {
-    params.set("input", JSON.stringify({ json: input }));
-  }
-
+  const payload =
+    input === undefined
+      ? { json: null, meta: { values: ["undefined"], v: 1 } }
+      : { json: input };
+  const params = new URLSearchParams({ input: JSON.stringify(payload) });
   return `${base}?${params.toString()}`;
 }
 
@@ -30,7 +24,7 @@ export async function trpcQuery<T>(
   input?: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<{ status: number; data: T | null; raw: unknown }> {
-  const url = buildTrpcGetUrl(procedure, input, true);
+  const url = buildTrpcGetUrl(procedure, input);
 
   return queue.enqueue(async (taskSignal) => {
     const res = await safeGet(url, {
@@ -50,7 +44,6 @@ export async function trpcQuery<T>(
       return { status: res.status, data: null, raw: text };
     }
 
-    // Standard tRPC batch response shape: [{ result: { data: { json: ... } } }]
     const first = Array.isArray(parsed) ? parsed[0] : parsed;
     const unwrapped =
       (first as { result?: { data?: { json?: T } } })?.result?.data?.json ??
@@ -63,4 +56,34 @@ export async function trpcQuery<T>(
       raw: parsed,
     };
   }, signal);
+}
+
+export async function fetchStorageBinary(
+  queue: RequestQueue,
+  path: string,
+  signal?: AbortSignal,
+): Promise<{ status: number; bytes: Uint8Array | null; contentType: string | null }> {
+  return queue.enqueue(async (taskSignal) => {
+    const res = await safeGet(path, { signal: taskSignal });
+    if (res.status === 429 || res.status === 503) {
+      throw new RateLimitRetryError(res.status, res.headers.get("retry-after"));
+    }
+    if (!res.ok) {
+      return { status: res.status, bytes: null, contentType: res.headers.get("content-type") };
+    }
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return {
+      status: res.status,
+      bytes: buf,
+      contentType: res.headers.get("content-type"),
+    };
+  }, signal);
+}
+
+export function buildAttachmentProxyPath(attachmentId: string, filename: string): string {
+  return `/api/storage/attachment/${encodeURIComponent(attachmentId)}/${encodeURIComponent(filename)}?proxy=true`;
+}
+
+export function buildSkillZipPath(skillId: string): string {
+  return `/api/storage/download-skill?skillId=${encodeURIComponent(skillId)}`;
 }

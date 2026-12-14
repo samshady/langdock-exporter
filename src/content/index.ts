@@ -4,6 +4,7 @@
 import { createDefaultLangdockRegistry } from "../adapters/langdock/index.js";
 import { RequestQueue } from "../core/request-queue.js";
 import type { EntityModuleId, ExportOptions } from "../core/types.js";
+import { StreamingZipBuilder } from "../packaging/zip.js";
 
 const queue = new RequestQueue();
 const registry = createDefaultLangdockRegistry(queue);
@@ -20,6 +21,23 @@ function readCurrentAppRelease(): string | undefined {
     // Non-fatal
   }
   return undefined;
+}
+
+function triggerZipDownload(bytes: Uint8Array, filename: string): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy], { type: "application/zip" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    a.remove();
+  }, 5000);
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -45,26 +63,38 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
     void (async () => {
       try {
-        const files: Array<{ path: string; text?: string; byteLength: number }> = [];
-        const { report } = await registry.runExport(
+        const zip = options.dryRun ? null : new StreamingZipBuilder();
+        let fileCount = 0;
+
+        const { report, syncIndex } = await registry.runExport(
           options,
           {},
           {
             onFile: (entry) => {
-              files.push({
-                path: entry.path,
-                text: typeof entry.content === "string" ? entry.content : undefined,
-                byteLength:
-                  typeof entry.content === "string"
-                    ? entry.content.length
-                    : entry.content.byteLength,
-              });
+              fileCount += 1;
+              zip?.addFile(entry);
             },
           },
           activeController?.signal,
           readCurrentAppRelease(),
         );
-        sendResponse({ report, fileCount: files.length });
+
+        let downloadedFilename: string | null = null;
+        if (zip && !report.cancelled) {
+          zip.addFile({
+            path: "export-report.json",
+            content: JSON.stringify(report, null, 2) + "\n",
+          });
+          zip.addFile({
+            path: ".langdock-export-index.json",
+            content: JSON.stringify(syncIndex, null, 2) + "\n",
+          });
+          const stamp = new Date().toISOString().slice(0, 10);
+          downloadedFilename = `langdock-export-${stamp}.zip`;
+          triggerZipDownload(zip.finalize(), downloadedFilename);
+        }
+
+        sendResponse({ report, fileCount, downloadedFilename });
       } catch (err) {
         sendResponse({
           error: err instanceof Error ? err.message : String(err),

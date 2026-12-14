@@ -18,8 +18,7 @@
     "downloads"
   ],
   "host_permissions": [
-    "https://app.langdock.com/*",
-    "https://langdockprodstg.blob.core.windows.net/*"
+    "https://app.langdock.com/*"
   ],
   "background": {
     "scripts": ["background.js"],
@@ -41,6 +40,6 @@
     }
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://app.langdock.com https://langdockprodstg.blob.core.windows.net;"
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' https://app.langdock.com;"
   }
 }
