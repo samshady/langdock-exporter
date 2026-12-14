@@ -99,4 +99,10 @@ btnCancel.addEventListener("click", async () => {
   statusOutputEl.textContent = "Cancellation requested.";
 });
 
+chrome.runtime.onMessage.addListener((message) => {
+  if (message?.type === "EXPORT_PROGRESS" && message.progress?.message) {
+    statusOutputEl.textContent = `[${message.progress.phase}] ${message.progress.message}`;
+  }
+});
+
 renderModules();

@@ -131,7 +131,7 @@ export interface EntityAdapter {
   readonly tier: 1 | 2 | 3;
   readonly featureFlagged?: boolean;
   probe(signal?: AbortSignal): Promise<ProbeResult>;
-  list(signal?: AbortSignal): Promise<EntityItemMeta[]>;
+  list(signal?: AbortSignal, limitHint?: number): Promise<EntityItemMeta[]>;
   exportItem(
     meta: EntityItemMeta,
     options: ExportOptions,

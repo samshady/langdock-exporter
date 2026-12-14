@@ -315,18 +315,21 @@ class LangdockChatsAdapter implements EntityAdapter {
     };
   }
 
-  async list(signal?: AbortSignal): Promise<EntityItemMeta[]> {
+  async list(signal?: AbortSignal, limitHint?: number): Promise<EntityItemMeta[]> {
     const items: EntityItemMeta[] = [];
     const seen = new Set<string>();
 
     for (const bucket of CHAT_BUCKETS) {
+      if (limitHint && items.length >= limitHint) break;
       let cursor: number | null = 0;
       while (cursor !== null) {
+        if (limitHint && items.length >= limitHint) break;
+        const pageSize = limitHint ? Math.min(50, Math.max(1, limitHint - items.length)) : 50;
         const res: { status: number; data: ConvListResponse | null; raw: unknown } =
           await trpcQuery<ConvListResponse>(
             this.queue,
             "conversation.getConversations",
-            { type: bucket, limit: 50, cursor },
+            { type: bucket, limit: pageSize, cursor },
             signal,
           );
         if (res.status !== 200 || !res.data) break;
@@ -341,6 +344,7 @@ class LangdockChatsAdapter implements EntityAdapter {
             updatedAt: c.updatedAt ?? c.createdAt,
           });
           added += 1;
+          if (limitHint && items.length >= limitHint) break;
         }
         const next: number | null = res.data.nextSkip ?? null;
         if (next === null || next === cursor || added === 0) break;
@@ -516,13 +520,19 @@ class LangdockSkillsAdapter implements EntityAdapter {
     };
   }
 
-  async list(signal?: AbortSignal): Promise<EntityItemMeta[]> {
+  async list(signal?: AbortSignal, limitHint?: number): Promise<EntityItemMeta[]> {
     const items: EntityItemMeta[] = [];
     const seen = new Set<string>();
     for (const filter of ["yours", "shared"] as const) {
+      if (limitHint && items.length >= limitHint) break;
       let cursor: string | undefined;
       while (true) {
-        const res = await trpcQuery<{ items?: SkillSummary[]; nextCursor?: string | null }>(
+        if (limitHint && items.length >= limitHint) break;
+        const res: {
+          status: number;
+          data: { items?: SkillSummary[]; nextCursor?: string | null } | null;
+          raw: unknown;
+        } = await trpcQuery<{ items?: SkillSummary[]; nextCursor?: string | null }>(
           this.queue,
           "skills.listSkills",
           { filter, limit: 50, sortBy: "newest", direction: "forward", ...(cursor ? { cursor } : {}) },
@@ -539,8 +549,9 @@ class LangdockSkillsAdapter implements EntityAdapter {
             updatedAt: s.updatedAt,
           });
           added += 1;
+          if (limitHint && items.length >= limitHint) break;
         }
-        const next = res.data.nextCursor ?? undefined;
+        const next: string | undefined = res.data.nextCursor ?? undefined;
         if (!next || next === cursor || added === 0) break;
         cursor = next;
       }

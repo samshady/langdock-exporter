@@ -37,6 +37,10 @@ export class StreamingZipBuilder {
       ? new ZipPassThrough(cleanPath)
       : new ZipDeflate(cleanPath, { level: 6 });
 
+    // Mark as UNIX OS so UTF-8 filenames (e.g. German umlauts) unpack cleanly across unzip/Finder/Explorer.
+    stream.os = 3;
+    stream.attrs = 0o100644 << 16;
+
     this.zip.add(stream);
     stream.push(bytes, true);
   }

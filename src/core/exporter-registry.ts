@@ -125,7 +125,13 @@ export class ExporterRegistry {
         message: `Listing ${adapter.label}...`,
       });
 
-      let listedItems = await adapter.list(signal);
+      const limitHint =
+        !options.currentEntityId &&
+        options.maxItemsPerModule &&
+        options.maxItemsPerModule > 0
+          ? options.maxItemsPerModule
+          : undefined;
+      let listedItems = await adapter.list(signal, limitHint);
       if (options.currentEntityId) {
         listedItems = listedItems.filter(
           (item) => item.id === options.currentEntityId,

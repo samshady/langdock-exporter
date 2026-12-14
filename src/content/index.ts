@@ -70,6 +70,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           options,
           {},
           {
+            onProgress: (progress) => {
+              void chrome.runtime
+                .sendMessage({ type: "EXPORT_PROGRESS", progress })
+                .catch(() => {});
+            },
             onFile: (entry) => {
               fileCount += 1;
               zip?.addFile(entry);
