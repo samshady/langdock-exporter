@@ -3,7 +3,20 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "license": "MIT",
+  "author": "Sam Rana",
   "description": "Local-first, strictly read-only MV3 browser extension for exporting your authorized data from Langdock.",
+  "homepage": "https://github.com/samshady/langdock-exporter#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/samshady/langdock-exporter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/samshady/langdock-exporter/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

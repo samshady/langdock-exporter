@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,14 +68,18 @@ function validateManifest(manifestPath, target) {
 
 fs.mkdirSync(pkgOutDir, { recursive: true });
 
+const packagedFiles = [];
+
 // 2. Validate & zip Chrome/Edge and Firefox builds.
 for (const target of ["chrome-edge", "firefox"]) {
   const targetDir = path.join(distDir, target);
   validateManifest(path.join(targetDir, "manifest.json"), target);
   const files = collectFiles(targetDir);
   const zipped = zipSync(files, { level: 9 });
-  const outPath = path.join(pkgOutDir, `langdock-exporter-v${version}-${target}.zip`);
+  const filename = `langdock-exporter-v${version}-${target}.zip`;
+  const outPath = path.join(pkgOutDir, filename);
   fs.writeFileSync(outPath, zipped);
+  packagedFiles.push({ filename, bytes: zipped });
   console.log(`Packaged ${path.relative(rootDir, outPath)} (${Object.keys(files).length} files, ${(zipped.byteLength / 1024).toFixed(1)} KB)`);
 }
 
@@ -111,8 +116,19 @@ for (const relDir of sourceRoots) {
   }
 }
 const sourceZipped = zipSync(sourceEntries, { level: 9 });
-const sourceOutPath = path.join(pkgOutDir, `langdock-exporter-v${version}-source.zip`);
+const sourceFilename = `langdock-exporter-v${version}-source.zip`;
+const sourceOutPath = path.join(pkgOutDir, sourceFilename);
 fs.writeFileSync(sourceOutPath, sourceZipped);
+packagedFiles.push({ filename: sourceFilename, bytes: sourceZipped });
 console.log(
   `Packaged ${path.relative(rootDir, sourceOutPath)} (${Object.keys(sourceEntries).length} files, ${(sourceZipped.byteLength / 1024).toFixed(1)} KB)`,
 );
+
+// 4. Write SHA256SUMS.txt for release integrity verification.
+const checksumLines = packagedFiles.map(({ filename, bytes }) => {
+  const hash = crypto.createHash("sha256").update(bytes).digest("hex");
+  return `${hash}  ${filename}`;
+});
+const sumsPath = path.join(pkgOutDir, "SHA256SUMS.txt");
+fs.writeFileSync(sumsPath, checksumLines.join("\n") + "\n", "utf8");
+console.log(`Wrote ${path.relative(rootDir, sumsPath)}`);

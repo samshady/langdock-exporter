@@ -1,11 +1,18 @@
 # Data Exporter for Langdock
 
+[![CI](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/samshady/langdock-exporter)](https://github.com/samshady/langdock-exporter/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 > **Independent open-source project.** Not affiliated with, endorsed by, or officially connected to Langdock GmbH.
 
 A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Bases, Skill ZIP bundles, Agents, Workflows, Prompts, Scheduled Tasks, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, 32 MB Blob-spilling streaming ZIP archives, or direct local folder / vault sync.
 
-![Full Backup Side Panel](store/assets/screenshot-1-sidepanel-light.png)
-![1-Click This Page Export (Dark Mode)](store/assets/screenshot-2-thispage-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="store/assets/screenshot-2-thispage-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="store/assets/screenshot-1-sidepanel-light.png" />
+  <img alt="Data Exporter for Langdock Side Panel" src="store/assets/screenshot-1-sidepanel-light.png" />
+</picture>
 
 ## Why This Exists
 
@@ -20,7 +27,13 @@ This extension fills that gap cleanly:
 - **Built for 500-2,000+ chats without OOM or WAF bans:** Sequential `RequestQueue` with jitter, global 429 freeze honoring `Retry-After` (up to 5m backoff, live 1s countdown, never aborts mid-batch), `runId` stale-cancellation guard, 32 MB disk-backed `Blob` spilling in `fflate` ZIPs, 50 MB streaming attachment cap (`readCappedBytes`), atomic folder writes (`writable.abort()`), and per-item `chrome.storage.local` incremental sync checkpoints.
 - **Unminified, auditable builds:** Both `dist/chrome-edge` and `dist/firefox` build with `minify: false` so IT security, Chrome Web Store, Edge Add-ons, and Firefox AMO reviewers can audit every line.
 
-## Supported Data Modules (Verified Against `app.langdock.com` `v7.29.36`)
+### What This Does Not Do
+
+- **Never writes, edits, or deletes data in Langdock:** Every request is enforced as `GET`-only in `src/core/safe-get.ts`. Restoring Skills/Agents belongs in Langdock's native import UI or a separate opt-in CLI (see [docs/ROADMAP-RESTORE-AND-IMPORT.md](docs/ROADMAP-RESTORE-AND-IMPORT.md)).
+- **Never bypasses workspace permissions:** You can only export items your own signed-in Langdock account can already view.
+- **Never sends data off your device:** Zero external servers, zero telemetry, zero remote scripts (`connect-src 'self' https://app.langdock.com;`).
+
+## Supported Data Modules (Verified Against `app.langdock.com` `v7.29.38`)
 
 | Module | Tier | Exported Artifacts | Notes |
 | :--- | :--- | :--- | :--- |
