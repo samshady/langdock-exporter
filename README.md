@@ -2,66 +2,76 @@
 
 > **Independent open-source project.** Not affiliated with, endorsed by, or officially connected to Langdock GmbH.
 
-A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Base files, Skill ZIP bundles, Agents, Workflows, Prompts, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, streaming ZIP archives, or a direct local folder.
+A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Bases, Skill ZIP bundles, Agents, Workflows, Prompts, Scheduled Tasks, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, 32 MB Blob-spilling streaming ZIP archives, or direct local folder / vault sync.
 
 ## Why This Exists
 
-Langdock's official public REST API (`api.langdock.com`) is designed around workspace/service-account integrations and intentionally does not expose personal chat history, Projects, Library folders, Canvas documents, Meetings, Apps, or binary file downloads (Knowledge Base files and Skill ZIPs). The Compliance API is an enterprise-gated, workspace-wide eDiscovery endpoint that requires admin and works-council/DPO sign-off rather than a per-user self-export button.
+Langdock's official public REST API (`api.langdock.com`) is designed for service-account workspace integrations and does not expose personal chat history, Projects, Library folders, Canvas documents, Meetings, Apps, or raw binary file downloads (Knowledge Base files and Skill ZIPs). The Compliance API is an enterprise-gated, workspace-wide eDiscovery endpoint that requires admin and works-council/DPO sign-off rather than a personal export tool.
 
-This extension fills that gap for individual users and authorized internal backups:
+This extension fills that gap cleanly:
 
-- **100% local processing:** Zero external servers, zero telemetry, zero analytics. Data goes directly from your browser session to your disk.
-- **Mathematically read-only (`GET`-only):** Every request passes through a single `safeGet()` guard that rejects any non-`GET` HTTP method and any URL outside an explicit read-only allowlist. No DOM clicking, no mutations, no risk of accidental deletion.
-- **Respects Langdock's own permissions:** Runs inside your logged-in browser session (`credentials: "same-origin"`), so you can only export data you already have access to. No API keys required.
-- **Resilient to UI redesigns:** Uses the browser Side Panel / Popup (never injects brittle buttons into Langdock's React tree) and fetches structured JSON from internal read endpoints rather than scraping virtualized DOM nodes.
-- **Cloudflare-safe:** Sequential request queue (`concurrency: 1`) with polite jitter, strict `Retry-After` handling, capped exponential backoff, per-item fault isolation, and instant Cancel support.
-- **Modular & feature-flagged:** Every entity type (including **Projects** and workspace-gated features like **Apps** and **Meetings**) is an independent module that auto-detects availability and skips cleanly if disabled in your workspace.
+- **100% local processing:** Zero external servers, zero telemetry, zero analytics. Single `host_permissions` entry (`https://app.langdock.com/*`) because attachments and Skill ZIPs download via Langdock's same-origin proxy endpoints.
+- **Mathematically read-only (`GET`-only):** Every HTTP call routes through `src/core/safe-get.ts`, which blocks any non-`GET` method, any third-party host, and any mutating URL path before `fetch()` executes. Zero DOM clicking, zero mutations.
+- **Respects Langdock's own permissions:** Uses your existing logged-in browser session (`credentials: "same-origin"`), so you can only export data you already have access to. No API keys required.
+- **3-Zone Side Panel UX (Chrome, Brave, Edge, Firefox):** Slim sticky header, 2-segment mode switcher (**This Page** for 1-click current Chat/Project export vs **Bulk Backup** for all 11 modules), hairline-separated module rows with offline Lucide SVG icons, progressive disclosure, live progress + coarse ETA + bounded activity feed, human error triage with **Retry failed**, and an Obsidian Web Clipper-style **Split Primary CTA** (**Streaming ZIP** | **Save to Folder** | **Dry-run Preview**).
+- **Built for 500-2,000+ chats without OOM or WAF bans:** Sequential `RequestQueue` with jitter, global 429 freeze honoring `Retry-After` (up to 5m backoff, live 1s countdown, never aborts mid-batch), `runId` stale-cancellation guard, 32 MB disk-backed `Blob` spilling in `fflate` ZIPs, 50 MB streaming attachment cap (`readCappedBytes`), atomic folder writes (`writable.abort()`), and per-item `chrome.storage.local` incremental sync checkpoints.
+- **Unminified, auditable builds:** Both `dist/chrome-edge` and `dist/firefox` build with `minify: false` so IT security, Chrome Web Store, Edge Add-ons, and Firefox AMO reviewers can audit every line.
 
-## Target Export Scope
+## Supported Data Modules (Verified Against `app.langdock.com` `v7.29.36`)
 
-| Category | Formats | Notes |
-| :--- | :--- | :--- |
-| **Chats (v1 & v2)** | Markdown (YAML frontmatter) + Raw JSON | Preserves branching, timestamps, model info, collapsible thinking/tool blocks |
-| **Canvas / Documents** | Markdown + version JSON | Extracted alongside parent chats |
-| **Attachments & Generated Files** | Original binaries (`assets/`) | Relative Markdown links rewritten; filenames deduplicated |
-| **Projects** | Nested folders (`instructions.md`, files, child chats) | First-class module |
-| **Library Folders & Recent Files** | Mirrored directory tree + original files | Distinct from Knowledge Bases |
-| **Knowledge Bases** | Original files + metadata JSON | Solves public API's metadata-only limit |
-| **Skills** | Full `.zip` bundles + extracted `SKILL.md` | Includes binary assets blocked by the public API |
-| **Agents & Workflows** | Config/Graph JSON + readable Markdown | Draft + published metadata |
-| **Prompts & Scheduled Tasks** | Markdown + JSON | User-accessible prompt library and automations |
-| **Meetings** | Markdown notes + transcripts | Auto-skipped if disabled or hidden by workspace policy |
-| **Apps & Custom Integrations** | JSON / source bundles | Optional / feature-flagged (auto-skipped if not rolled out in workspace) |
+| Module | Tier | Exported Artifacts | Notes |
+| :--- | :--- | :--- | :--- |
+| **Chats** | Core | `chat.md` (Obsidian YAML frontmatter, collapsible reasoning/tool blocks, dynamic code fences, encoded links) + `chat.raw.json` + `canvas/*.md` + `assets/*` | Paginates all 5 buckets (`pinned`, `today`, `last7Days`, `last30Days`, `older`) via `cursor`/`nextSkip`; fast 1-click path for open `/chat/<id>` |
+| **Projects** | Core | `instructions.md` + `project.raw.json` + `files/*` + nested `chats/*` | Fast 1-click path for open `/projects/<id>` |
+| **Skills** | Full | Full `.zip` bundle per skill (`/api/storage/download-skill?skillId=<id>`) | Includes binary templates/images blocked by the public API |
+| **Library Folders** | Full | Mirrored folder tree + raw original files (`?proxy=true`) + `_files.json` | Distinct from Knowledge Bases |
+| **Agents** | Full | `instructions.md` + `agent.raw.json` per user-accessible agent | Paginated via `assistants.searchAssistantsForUser` |
+| **Workflows** | Full | Full workflow JSON (`activeVersion` graph + metadata) per workflow | Combines draft + shared workflows |
+| **Prompt Library** | Full | Readable `.md` files grouped by `private/`, `workspace/`, and folders + `prompts.raw.json` | Covers personal prompts missed by workspace API keys |
+| **Knowledge Bases** | Full | Full KB details & metadata JSON (`knowledgeFolder.getKnowledgeFolder`) | User-accessible KBs |
+| **Scheduled Tasks** | Full | `automations/scheduled-tasks.json` | Personal scheduled agent prompts |
+| **Meetings** | Optional | `notes.md` (enhanced notes) + `transcript.md` (speaker-labeled) + `meeting.raw.json` | Auto-skipped if `"meetings"` is not in `auth.getUserProductAccess` |
+| **Apps** | Optional | `apps/apps.json` | Auto-skipped if `"apps"` is not rolled out to your account |
 
-## Project Status
+## Installation (Local / Unpacked)
 
-**Current stage: Phase 0 / Architecture & Core Scaffold.**
-
-The core safety engine (`safeGet`, `RequestQueue`, modular `ExporterRegistry`, Markdown/Obsidian formatter, `fflate` streaming ZIP packager, File System Access API folder writer, MV3 manifests for Chrome/Edge and Firefox, and Side Panel shell) is scaffolded and covered by unit tests. Live Langdock tRPC endpoint wiring is intentionally stubbed pending **Phase 0 read-only DevTools verification** (see [docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md](docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md)).
-
-## Documentation & Research
-
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical design, module boundaries, safety guard, and resilience patterns
-- [docs/TESTING-WITHOUT-TEST-WORKSPACE.md](docs/TESTING-WITHOUT-TEST-WORKSPACE.md) - How to develop and test safely on a real account without a dedicated test user or sandbox tenant
-- [docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md](docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md) - Step-by-step read-only DevTools checklist to capture real tRPC/storage shapes
-- [docs/RESEARCH-LANGDOCK-SURFACE.md](docs/RESEARCH-LANGDOCK-SURFACE.md) - Audit of Langdock's public OpenAPI, Compliance API, native UI exports, ToS, and web stack
-- [docs/RESEARCH-EXPORTER-PATTERNS.md](docs/RESEARCH-EXPORTER-PATTERNS.md) - Architectural patterns from leading open-source AI chat exporters
-- [docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md](docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md) - Chrome Web Store, Edge Add-ons, Firefox AMO, enterprise IT/Intune policies, and GDPR/EU Data Act analysis
-
-## Development Quickstart
+### Build From Source
 
 ```bash
 npm install
-npm run typecheck
-npm test
-npm run build          # Builds both dist/chrome-edge and dist/firefox (unminified for auditability)
+npm run typecheck      # Strict TypeScript check (0 errors)
+npm test               # 21 Vitest unit tests (safety guard, queue, ZIP spill, normalizer)
+npm run build          # Builds unminified dist/chrome-edge and dist/firefox
 ```
 
-### Loading Locally (Unpacked)
+### Load in Your Browser
 
-- **Chrome / Edge / Brave:** Open `chrome://extensions` (or `edge://extensions`), enable Developer Mode, click **Load unpacked**, and select `dist/chrome-edge`.
+- **Brave:** Open `brave://extensions`, enable **Developer mode**, click **Load unpacked**, and select `dist/chrome-edge`.
+- **Chrome / Edge:** Open `chrome://extensions` (or `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select `dist/chrome-edge`.
 - **Firefox:** Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on...**, and select `dist/firefox/manifest.json`.
+
+### Quick Usage
+
+1. Open your logged-in `https://app.langdock.com` tab and click the **Langdock Exporter** toolbar icon to open the Side Panel.
+2. Click the refresh icon in the top-right header to run a read-only **Preflight** check across all modules.
+3. For a single item: stay on **This Page** while viewing any chat or project and click **Export Current Chat (ZIP)** (or click the split chevron to choose **Save to Folder** or **Dry-run Preview**).
+4. For full backups: switch to **Bulk Backup**, pick your modules, optionally adjust **Filters & sync** (Date range, Cap per module, Incremental sync), and click the footer CTA.
+
+## Documentation Index
+
+- [DESIGN.md](DESIGN.md) - Art direction, Light/Dark tokens, typography scale, motion & accessibility contract
+- [CHANGELOG.md](CHANGELOG.md) - Release history
+- [PRIVACY.md](PRIVACY.md) - Zero-collection local-only privacy policy
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture, streaming Port protocol, and safety invariants
+- [docs/PHASE-0-VERIFIED-SCHEMAS.md](docs/PHASE-0-VERIFIED-SCHEMAS.md) - Live-verified read-only tRPC and storage endpoints (`v7.29.36`)
+- [docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md](docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md) - How to re-verify endpoints if a future Langdock release changes schemas
+- [docs/TESTING-WITHOUT-TEST-WORKSPACE.md](docs/TESTING-WITHOUT-TEST-WORKSPACE.md) - 4-layer safety & testing workflow on a live account without a staging workspace
+- [docs/RESEARCH-LANGDOCK-SURFACE.md](docs/RESEARCH-LANGDOCK-SURFACE.md) - Audit of Langdock's public OpenAPI, Compliance API, native exports, ToS, and web stack
+- [docs/RESEARCH-EXPORTER-PATTERNS.md](docs/RESEARCH-EXPORTER-PATTERNS.md) - Architecture survey of open-source AI chat exporters
+- [docs/RESEARCH-CLONED-EXPORTERS.md](docs/RESEARCH-CLONED-EXPORTERS.md) - Code-level teardown of `pionxzh/chatgpt-exporter`, `wanda1416/ai-chat-exporter`, and `Laumss/loominary`
+- [docs/RESEARCH-EXTENSION-UX.md](docs/RESEARCH-EXTENSION-UX.md) - Narrow Side Panel UX guidelines and case studies (Obsidian Web Clipper, Bitwarden, 1Password, Raindrop, Readwise, NN/g)
+- [docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md](docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md) - Store publishing (Edge Add-ons, CWS, Firefox AMO), enterprise IT/Intune policies, and GDPR/EU Data Act compliance
 
 ## License
 
-MIT (pending final selection before public release).
+MIT

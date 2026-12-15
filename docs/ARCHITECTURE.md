@@ -1,82 +1,90 @@
 # Architecture
 
-## 1. Design Principles
+## 1. Non-Negotiable Safety & Privacy Invariants
 
-1. **Zero-Mutation Guarantee:** Every network call in the extension routes through `src/core/safe-get.ts`. Any request whose method is not `GET`, or whose origin/path is not in the explicit read-only allowlist, throws before `fetch()` is invoked.
-2. **100% Local-First Privacy:** Zero remote backend, zero telemetry, zero external CDN dependencies. `manifest.json` restricts `host_permissions` strictly to `https://app.langdock.com/*` (and Langdock's Azure Blob Storage host for signed file downloads).
-3. **Decoupled from Host UI:** Controls live in the browser Side Panel (Chrome/Edge) or Popup (Firefox). Langdock ships continuously to production; avoiding DOM injection prevents sidebar/Tailwind updates from hiding or breaking the exporter.
-4. **Adapter -> Canonical Model -> Formatters -> Packagers:** Langdock-specific tRPC payloads are isolated inside `src/adapters/langdock/`. Downstream formatters and packagers operate exclusively on normalized canonical types (`src/core/types.ts`) while always offering lossless raw JSON passthrough.
-5. **Graceful Feature Detection:** Modules like **Apps**, **Meetings**, or **Chat v2** may not be rolled out to every user or workspace. Each module exposes a `probe()` preflight check that classifies status as `available`, `unavailable` (feature disabled / 403 / 404), or `schema_changed`, allowing unaffected modules to export normally.
+1. **Hard `GET`-Only Chokepoint (`src/core/safe-get.ts`):** Every network request flows through `safeGet()`. Any non-`GET` method, non-HTTPS URL, third-party origin, or mutating path token (`delete`, `remove`, `create`, `update`, `publish`, `logout`, etc.) throws `ReadOnlyGuardError` before `fetch()` executes.
+2. **Single-Origin Minimal Permission:** Both `manifests/chrome-edge.manifest.json` and `manifests/firefox.manifest.json` request only `https://app.langdock.com/*` in `host_permissions`. Attachments and Skill `.zip` files stream through Langdock's own same-origin storage endpoints (`/api/storage/attachment/<id>/<name>?proxy=true` and `/api/storage/download-skill?skillId=<id>`), avoiding cross-origin Azure Blob permissions and CORS workarounds.
+3. **100% Local Processing:** Zero remote backend, zero telemetry, zero external CDN dependencies. Extension page CSP locks `connect-src 'self' https://app.langdock.com;`. Firefox manifest declares `data_collection_permissions: { required: ["none"] }`.
+4. **Zero DOM Automation:** The extension never clicks Langdock UI buttons or injects widgets into Langdock's React tree. All controls live inside the browser Side Panel / Popup.
+5. **Unminified Auditability:** `scripts/build.mjs` builds both `dist/chrome-edge` and `dist/firefox` with `minify: false` for transparent IT security and extension store review.
 
-## 2. High-Level Pipeline
+## 2. End-to-End Streaming Data Flow
 
 ```text
-Side Panel / Popup UI (src/sidepanel/)
-  |  chrome.runtime messages (START_EXPORT, PREFLIGHT, CANCEL)
+Side Panel UI (src/sidepanel/index.html, main.ts, sidepanel.css, icons.ts)
+  |  1. Auto-syncs active tab context via chrome.tabs.onActivated / onUpdated (200ms debounce)
+  |  2. One-shot messages: GET_CONTEXT, PREFLIGHT
+  |  3. Streaming Port: chrome.tabs.connect(tabId, { name: "langdock-export" })
   v
-Background Service Worker (src/background/)
-  |  routes to active app.langdock.com tab (and handles cross-origin blob fetches if needed)
-  v
-Content Script in ISOLATED World (src/content/)
-  |  runs on https://app.langdock.com/* (unaffected by page CSP, sends HttpOnly cookies)
+Content Script in ISOLATED World on https://app.langdock.com/* (src/content/index.ts)
+  |  Unaffected by Langdock's strict nonce + strict-dynamic CSP; sends HttpOnly same-origin cookies
   v
 ExporterRegistry (src/core/exporter-registry.ts)
-  |  runs selected modules sequentially with dry-run, incremental sync, and fault isolation
+  |  Fast path for currentEntityId | sinceIso date filter | limitHint | per-item SyncIndex checkpointing
+  |  Per-item fault isolation + fatal File System error early stop
   v
 RequestQueue (src/core/request-queue.ts) -> safeGet (src/core/safe-get.ts)
-  |  1 concurrent request, 500-1500ms jitter, Retry-After + exponential backoff, AbortSignal
+  |  Concurrency = 1, 450-950ms jitter, global 429 pause (Retry-After + capped 5m backoff),
+  |  separate transient 5xx retry budget, runId stale-cancellation guard
   v
-Langdock Adapter Modules (src/adapters/langdock/)
-  |  chats-v1 | chats-v2 | canvas | attachments | projects | library | knowledge | skills | agents | workflows | prompts | meetings | apps
+Langdock Adapters (src/adapters/langdock/index.ts, trpc.ts, normalizer.ts)
+  |  11 verified modules (Chats, Projects, Skills, Library, Agents, Workflows, Prompts, Knowledge,
+  |  Automations, optional Meetings & Apps gated by auth.getUserProductAccess)
+  |  readCappedBytes() 50 MB streaming attachment OOM guard
   v
-Formatters (src/formatters/markdown.ts) + Packagers (src/packaging/zip.ts, folder.ts)
-  |  Markdown (Obsidian YAML frontmatter) + Raw JSON + original binary assets
+Formatters (src/formatters/markdown.ts)
+  |  Obsidian YAML frontmatter, dynamic code fences (max(3, longestBacktickRun + 1)),
+  |  encoded () links, Chromium-safe UTF-8 filenames preserving German umlauts
   v
-Output: fflate Streaming ZIP (all browsers) OR File System Access API Folder Sync (Chromium)
+Dual Flat-Memory Delivery:
+  +-- Streaming ZIP Mode (src/packaging/zip.ts):
+  |     fflate Zip + ZipPassThrough (STORE for compressed media/Office/ZIP) +
+  |     32 MB disk-backed Blob spilling + UNIX OS flag (os = 3) -> Blob download
+  +-- Direct Save to Folder Mode (src/packaging/folder.ts):
+        Content script streams 1 FILE_CHUNK at a time with FILE_ACK backpressure ->
+        Side Panel writes atomically via File System Access API (writable.abort() on error) +
+        writes .langdock-export-index.json & export-report.json
 ```
 
-## 3. Why `ISOLATED` World + Optional `MAIN` Observer
+## 3. Incremental Sync & Crash Resilience
 
-- `app.langdock.com` enforces a strict Content Security Policy (`script-src 'self' 'nonce-<random>' 'strict-dynamic'`), which blocks inline `<script>` injection and bookmarklets.
-- MV3 content scripts executing in the default `ISOLATED` world are governed by the **extension's own CSP**, not the page's CSP, and same-origin `fetch('/api/trpc/...', { credentials: 'same-origin' })` automatically attaches `HttpOnly` session cookies.
-- If a future Langdock update requires reading an ephemeral client header or observing Chat v2 payloads passively, an optional Manifest-registered `"world": "MAIN"` content script (`run_at: "document_start"`) can observe `window.fetch` responses cleanly and bridge metadata to the `ISOLATED` world via `window.postMessage` without touching inline `<script>` tags.
+- After every single exported item succeeds, `ExporterRegistry` invokes `onSyncCheckpoint`, sending `SYNC_CHECKPOINT` over the Port to the Side Panel, which immediately persists `Record<"{moduleId}:{itemId}", { updatedAt, exportedAt, files }>` into `chrome.storage.local` (backed by `"unlimitedStorage"`).
+- In **Save to Folder** mode, the Side Panel also reads `.langdock-export-index.json` from the chosen directory before starting and merges it with `chrome.storage.local`, writing the updated index back into the folder upon completion.
+- If a 500+ chat export is cancelled or the browser closes mid-run, every completed item is already persisted; re-running with **Incremental sync** checked skips all unchanged items automatically.
 
-## 4. Entity Modules & Rollout Tiering
+## 4. Side Panel UX Architecture
 
-| Tier | Modules | Rationale |
-| :--- | :--- | :--- |
-| **Phase 1 (MVP)** | `chats-v1`, `chats-v2`, `canvas`, `attachments`, `projects` | Highest user pain point; covers everyday conversations, Project instructions/chats/files, Canvas documents, and uploaded/generated files. |
-| **Phase 2 (Full Workspace)** | `library`, `knowledge`, `skills`, `agents`, `workflows`, `prompts`, `automations` | Captures everything the public API misses (Library folders, raw KB files, Skill `.zip` binaries, personal Agents/Workflows/Prompts). |
-| **Phase 3 (Feature-Flagged)** | `meetings`, `apps`, `integrations` | Rollout varies by workspace (e.g. Apps and Meetings are often restricted to pilot groups). Auto-detected during Preflight and hidden/marked unavailable cleanly when not enabled. |
+See [DESIGN.md](../DESIGN.md) and [docs/RESEARCH-EXTENSION-UX.md](RESEARCH-EXTENSION-UX.md) for the complete UI/UX specification:
 
-## 5. Output Directory Layout
+- **3-Zone Frame (`100dvh`):** `44px` sticky header + `flex: 1` single-column scrollable workspace + `68px` sticky footer CTA bar with an upward origin-aware split format menu (`Streaming ZIP` | `Save to Folder` | `Dry-run Preview`).
+- **2-Segment Mode Switcher:** **This Page** (zero-config 1-click export of active `/chat/<id>` or `/projects/<id>`) and **Bulk Backup** (all 11 hairline-separated modules visible above the fold with offline 16px Lucide SVG icons).
+- **Resilience to Host Churn:** Zero DOM injection into Langdock's React tree; built-in Preflight probe shows per-module `Ready` / `Not enabled` / `Unavailable` pills; unknown message part types fall back cleanly to fenced JSON in Markdown and untouched raw JSON.
+
+## 5. Output Directory Structure
 
 ```text
 langdock-export-YYYY-MM-DD/
-├── export-report.json          # Preflight statuses, counts, warnings, skipped items, app release tag
-├── .langdock-export-index.json # Incremental sync checkpoints (entityKey -> updatedAt)
+├── export-report.json          # Preflight statuses, counts, errors, Langdock release tag
+├── .langdock-export-index.json # Incremental sync checkpoints (moduleId:itemId -> updatedAt)
 ├── chats/
-│   └── YYYY-MM-DD_<slug>_<shortId>/
-│       ├── chat.md
-│       ├── chat.raw.json
-│       ├── canvas/
-│       └── assets/
+│   └── YYYY-MM-DD_<title>_<shortId>/
+│       ├── chat.md             # Obsidian YAML frontmatter, collapsible thinking/tools, encoded links
+│       ├── chat.raw.json       # Lossless raw payload
+│       ├── canvas/             # Extracted Canvas documents (.md + .raw.json)
+│       └── assets/             # Original uploaded/generated files (deduplicated)
 ├── projects/
-│   └── <project-slug>_<shortId>/
+│   └── <project>_<shortId>/
 │       ├── project.raw.json
 │       ├── instructions.md
-│       ├── files/
-│       └── chats/
-├── library/
-├── knowledge-bases/
-├── skills/
-├── agents/
-├── workflows/
-├── prompts/
-├── meetings/
-└── apps/
+│       ├── files/              # Project folder attachments
+│       └── chats/              # Nested child conversations
+├── skills/                     # Full .zip bundles (including binaries)
+├── library/                    # Mirrored Library folders + raw files
+├── agents/                     # Per-agent instructions.md + agent.raw.json
+├── workflows/                  # Full per-workflow graph JSON (draft + shared)
+├── prompts/                    # Folder-grouped Markdown prompts + prompts.raw.json
+├── knowledge-bases/            # Full KB detail JSON per folder
+├── automations/                # Scheduled tasks JSON
+├── meetings/                   # Enhanced notes.md + speaker transcript.md + meeting.raw.json
+└── apps/                       # Apps list JSON (when enabled)
 ```
-
-## 6. Build Transparency
-
-Both Chrome/Edge (`dist/chrome-edge`) and Firefox (`dist/firefox`) builds default to **`minify: false`** so IT security reviewers, Chrome Web Store / Edge Add-ons reviewers, and Firefox AMO reviewers can inspect the exact shipped JavaScript without obfuscation.
