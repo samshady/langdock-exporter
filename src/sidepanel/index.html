@@ -7,141 +7,242 @@
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <main class="panel">
-      <header class="header">
-        <div class="header-top">
-          <h1>Data Exporter for Langdock</h1>
-          <span class="badge badge-safe">GET-Only</span>
+    <div class="app-shell">
+      <!-- Zone 1: Slim Sticky Header (44px) -->
+      <header class="app-header">
+        <div class="brand">
+          <img src="icons/icon-32.png" alt="" width="20" height="20" class="brand-icon" />
+          <h1 class="brand-title">Langdock Exporter</h1>
         </div>
-        <p class="subtitle">
-          100% local, strictly read-only. Independent open-source tool, not affiliated with Langdock GmbH.
-        </p>
+        <div class="header-tools">
+          <span id="sync-count-badge" class="pill pill-muted tabular" title="Items tracked for incremental sync">0 synced</span>
+          <button
+            id="btn-preflight"
+            type="button"
+            class="icon-btn"
+            aria-label="Test connection and refresh status"
+            title="Test connection (Preflight)"
+          ></button>
+        </div>
       </header>
 
-      <!-- Current Page 1-Click Card -->
-      <section class="card" id="current-page-card">
-        <div class="section-row">
-          <h2>Current Page Quick Export</h2>
-          <button id="btn-refresh-ctx" type="button" class="btn-link">Refresh</button>
-        </div>
-        <p id="current-page-label" class="muted-text">
-          Checking active Langdock tab...
-        </p>
-        <div class="actions">
-          <button id="btn-export-current-zip" type="button" class="btn btn-primary" disabled>
-            Export This Item (ZIP)
-          </button>
-          <button id="btn-export-current-folder" type="button" class="btn btn-secondary" disabled>
-            Save to Folder
-          </button>
-        </div>
-      </section>
-
-      <!-- Bulk Export Options -->
-      <section class="card">
-        <div class="section-row">
-          <h2>Bulk Export Controls</h2>
-          <span id="sync-count-badge" class="badge badge-neutral">0 synced</span>
-        </div>
-
-        <div class="field-row">
-          <label for="opt-delivery">Output target:</label>
-          <select id="opt-delivery">
-            <option value="zip">Streaming ZIP (32 MB Blob spill)</option>
-            <option value="folder">Direct Save to Folder (Vault sync)</option>
-          </select>
-        </div>
-
-        <div class="field-row">
-          <label for="opt-date-range">Date range:</label>
-          <select id="opt-date-range">
-            <option value="all">All time</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </select>
-        </div>
-
-        <div class="field-row">
-          <label for="opt-max-items">Max items per module (0 = all):</label>
-          <input type="number" id="opt-max-items" min="0" max="10000" value="0" />
-        </div>
-
-        <label class="toggle-row">
-          <input type="checkbox" id="opt-incremental" checked />
-          <span><strong>Incremental sync</strong> (skip unchanged items)</span>
-        </label>
-
-        <label class="toggle-row">
-          <input type="checkbox" id="opt-raw-json" checked />
-          <span><strong>Include lossless raw JSON</strong> alongside Markdown</span>
-        </label>
-
-        <label class="toggle-row">
-          <input type="checkbox" id="opt-dry-run" />
-          <span><strong>Dry-run preview</strong> (list counts only, no downloads)</span>
-        </label>
-
-        <div class="inline-links">
-          <button id="btn-clear-sync" type="button" class="btn-link">Reset sync history</button>
-        </div>
-      </section>
-
-      <!-- Modules Checklist -->
-      <section class="card">
-        <div class="section-row">
-          <h2>Data Modules</h2>
-          <div class="inline-links">
-            <button id="btn-select-tier1" type="button" class="btn-link">Core</button>
-            <button id="btn-select-all" type="button" class="btn-link">All</button>
-            <button id="btn-select-none" type="button" class="btn-link">None</button>
+      <!-- Zone 2: Scrollable Single-Column Workspace -->
+      <main class="workspace" id="workspace">
+        <!-- Segmented Mode Switcher -->
+        <div class="segmented-wrap">
+          <div class="segmented" role="tablist" aria-label="Export mode">
+            <button
+              id="tab-current"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-current"
+              tabindex="0"
+              class="seg-btn is-active"
+            >
+              This Page
+            </button>
+            <button
+              id="tab-bulk"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-bulk"
+              tabindex="-1"
+              class="seg-btn"
+            >
+              Bulk Backup
+            </button>
           </div>
         </div>
-        <div id="module-list" class="module-list"></div>
-      </section>
 
-      <!-- Action Buttons -->
-      <section class="actions">
-        <button id="btn-preflight" type="button" class="btn btn-secondary">
-          Test Connection
-        </button>
-        <button id="btn-export" type="button" class="btn btn-primary">
-          Run Bulk Export
-        </button>
-        <button id="btn-cancel" type="button" class="btn btn-danger" disabled>
-          Cancel
-        </button>
-      </section>
+        <!-- Active / Recent Job Banner & Live Progress (persists across tab switches) -->
+        <section id="job-section" class="job-section" hidden aria-live="polite">
+          <div class="job-header">
+            <span id="job-headline" class="job-headline">Preparing export...</span>
+            <span id="job-eta" class="job-eta tabular"></span>
+          </div>
 
-      <!-- Live Progress & Summary -->
-      <section class="card" id="status-card">
-        <div class="section-row">
-          <h2>Progress & Summary</h2>
-          <span id="eta-label" class="muted-text"></span>
+          <div class="progress-track" id="progress-track">
+            <div class="progress-fill" id="progress-fill"></div>
+          </div>
+
+          <div id="activity-feed" class="activity-feed" hidden></div>
+
+          <div id="summary-strip" class="summary-strip" hidden></div>
+
+          <div id="error-triage" class="error-triage" hidden>
+            <div id="error-list" class="error-list"></div>
+            <div class="triage-actions">
+              <button id="btn-retry-failed" type="button" class="btn-inline-primary" hidden>
+                Retry failed
+              </button>
+              <button id="btn-download-errors" type="button" class="btn-inline-ghost">
+                Download report
+              </button>
+            </div>
+          </div>
+
+          <details id="details-raw" class="quiet-disclosure">
+            <summary class="disclosure-summary">
+              <span class="disclosure-label">Technical details</span>
+              <button id="btn-copy-debug" type="button" class="btn-link">Copy debug JSON</button>
+            </summary>
+            <pre id="status-output" class="status-output"></pre>
+          </details>
+        </section>
+
+        <!-- TAB 1: This Page (1-click happy path) -->
+        <section id="panel-current" role="tabpanel" aria-labelledby="tab-current" class="tab-panel">
+          <div id="context-state" class="context-block">
+            <div id="context-icon" class="context-icon" aria-hidden="true"></div>
+            <div class="context-copy">
+              <p id="context-title" class="context-title">Checking active tab...</p>
+              <p id="context-subtitle" class="context-subtitle">
+                Open any Langdock chat or project for instant 1-click export.
+              </p>
+            </div>
+          </div>
+
+          <div id="open-langdock-row" class="empty-cta-row" hidden>
+            <button id="btn-open-langdock" type="button" class="btn-secondary-full">
+              Open app.langdock.com
+            </button>
+          </div>
+
+          <details class="quiet-disclosure" id="current-opts-details">
+            <summary class="disclosure-summary">
+              <span class="disclosure-left">
+                <span class="disclosure-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+                <span class="disclosure-label">Output format</span>
+              </span>
+              <span id="current-opts-summary" class="disclosure-meta">Markdown + Raw JSON</span>
+            </summary>
+            <div class="disclosure-body">
+              <label class="row-control">
+                <input type="checkbox" id="opt-raw-json-current" class="sr-only" checked />
+                <span class="custom-check" aria-hidden="true"></span>
+                <span class="row-text">
+                  <span class="row-title">Include lossless raw JSON</span>
+                  <span class="row-sub">Preserves complete API payload alongside Markdown</span>
+                </span>
+              </label>
+            </div>
+          </details>
+        </section>
+
+        <!-- TAB 2: Bulk Backup -->
+        <section id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" class="tab-panel" hidden>
+          <div class="section-head">
+            <h2 class="section-title">Data modules</h2>
+            <div class="section-actions">
+              <button id="btn-select-tier1" type="button" class="btn-link">Core</button>
+              <button id="btn-select-all" type="button" class="btn-link">All</button>
+              <button id="btn-select-none" type="button" class="btn-link">None</button>
+            </div>
+          </div>
+
+          <div id="module-list" class="module-list"></div>
+
+          <details class="quiet-disclosure" id="bulk-opts-details">
+            <summary class="disclosure-summary">
+              <span class="disclosure-left">
+                <span class="disclosure-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+                <span class="disclosure-label">Filters & sync</span>
+              </span>
+              <span id="bulk-opts-summary" class="disclosure-meta tabular">All time, Incremental</span>
+            </summary>
+            <div class="disclosure-body">
+              <div class="field-row">
+                <label for="opt-date-range">Date range</label>
+                <select id="opt-date-range">
+                  <option value="all">All time</option>
+                  <option value="7">Last 7 days</option>
+                  <option value="30">Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                </select>
+              </div>
+
+              <div class="field-row">
+                <label for="opt-max-items">Cap per module (0 = all)</label>
+                <input type="number" id="opt-max-items" min="0" max="10000" value="0" class="tabular" />
+              </div>
+
+              <label class="row-control">
+                <input type="checkbox" id="opt-incremental" class="sr-only" checked />
+                <span class="custom-check" aria-hidden="true"></span>
+                <span class="row-text">
+                  <span class="row-title">Incremental sync</span>
+                  <span class="row-sub">Skip unchanged items on repeat exports</span>
+                </span>
+              </label>
+
+              <label class="row-control">
+                <input type="checkbox" id="opt-raw-json" class="sr-only" checked />
+                <span class="custom-check" aria-hidden="true"></span>
+                <span class="row-text">
+                  <span class="row-title">Include lossless raw JSON</span>
+                  <span class="row-sub">Keep original API JSON alongside Markdown</span>
+                </span>
+              </label>
+
+              <div class="field-row">
+                <span class="row-sub">Stored incremental checkpoints</span>
+                <button id="btn-clear-sync" type="button" class="btn-link">Reset history</button>
+              </div>
+            </div>
+          </details>
+        </section>
+      </main>
+
+      <!-- Zone 3: Sticky Footer Action Bar -->
+      <footer class="app-footer">
+        <div class="split-cta-wrap">
+          <div class="split-cta">
+            <button id="btn-primary-cta" type="button" class="cta-main">
+              Export Current Chat (ZIP)
+            </button>
+            <button
+              id="btn-split-menu"
+              type="button"
+              class="cta-split"
+              aria-label="Choose export format"
+              aria-haspopup="menu"
+              aria-expanded="false"
+            ></button>
+          </div>
+
+          <div id="split-menu" class="split-menu" role="menu" hidden>
+            <button type="button" role="menuitemradio" data-mode="zip" aria-checked="true" class="menu-item">
+              <span class="menu-item-icon" data-icon="download" aria-hidden="true"></span>
+              <span class="menu-item-copy">
+                <span class="menu-item-title">Streaming ZIP</span>
+                <span class="menu-item-sub">Single .zip archive, flat memory</span>
+              </span>
+            </button>
+            <button type="button" role="menuitemradio" data-mode="folder" aria-checked="false" class="menu-item">
+              <span class="menu-item-icon" data-icon="folder-open" aria-hidden="true"></span>
+              <span class="menu-item-copy">
+                <span class="menu-item-title">Save to Folder</span>
+                <span class="menu-item-sub">Sync directly to local folder or vault</span>
+              </span>
+            </button>
+            <button type="button" role="menuitemradio" data-mode="dry-run" aria-checked="false" class="menu-item">
+              <span class="menu-item-icon" data-icon="sliders-horizontal" aria-hidden="true"></span>
+              <span class="menu-item-copy">
+                <span class="menu-item-title">Dry-run Preview</span>
+                <span class="menu-item-sub">Count items only, zero downloads</span>
+              </span>
+            </button>
+          </div>
         </div>
 
-        <div class="progress-track" id="progress-track" hidden>
-          <div class="progress-fill" id="progress-fill"></div>
-        </div>
-
-        <p id="status-headline" class="status-headline">
-          Open https://app.langdock.com to export.
+        <p class="trust-line">
+          <span id="trust-icon" class="trust-icon" aria-hidden="true"></span>
+          <span>Local only (GET). Saves directly to your device.</span>
         </p>
-
-        <div id="summary-grid" class="summary-grid" hidden></div>
-
-        <div id="error-actions" class="actions" hidden>
-          <button id="btn-download-errors" type="button" class="btn btn-secondary">
-            Download Error Report (JSON)
-          </button>
-        </div>
-
-        <details id="details-raw" class="raw-details">
-          <summary>Technical details</summary>
-          <pre id="status-output" class="status-output"></pre>
-        </details>
-      </section>
-    </main>
+      </footer>
+    </div>
     <script type="module" src="sidepanel.js"></script>
   </body>
 </html>

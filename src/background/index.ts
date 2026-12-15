@@ -1,6 +1,11 @@
 // MV3 background service worker.
-// Opens the Side Panel on toolbar click (Chrome/Edge) and routes read-only messages
-// between the Side Panel UI and the active app.langdock.com tab.
+// Opens the Side Panel automatically on toolbar click (Chrome/Brave/Edge) and routes fallback messages.
+
+if (chrome.sidePanel?.setPanelBehavior) {
+  void chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch(() => {});
+}
 
 chrome.action?.onClicked?.addListener(async (tab) => {
   if (chrome.sidePanel?.open && tab.windowId !== undefined) {
