@@ -26,9 +26,9 @@ This extension fills that gap cleanly:
 | **Skills** | Full | Full `.zip` bundle per skill (`/api/storage/download-skill?skillId=<id>`) | Includes binary templates/images blocked by the public API |
 | **Library Folders** | Full | Mirrored folder tree + raw original files (`?proxy=true`) + `_files.json` | Distinct from Knowledge Bases |
 | **Agents** | Full | `instructions.md` + `agent.raw.json` per user-accessible agent | Paginated via `assistants.searchAssistantsForUser` |
-| **Workflows** | Full | Full workflow JSON (`activeVersion` graph + metadata) per workflow | Combines draft + shared workflows |
-| **Prompt Library** | Full | Readable `.md` files grouped by `private/`, `workspace/`, and folders + `prompts.raw.json` | Covers personal prompts missed by workspace API keys |
-| **Knowledge Bases** | Full | Full KB details & metadata JSON (`knowledgeFolder.getKnowledgeFolder`) | User-accessible KBs |
+| **Workflows** | Full | Full workflow canvas JSON (`nodes`, `edges`, `versions`, `integrations`, `callInterface`) + readable `.md` step overview | Combines draft + shared workflows via `workflows.getWorkflowCanvas` |
+| **Prompt Library** | Full | Readable `.md` files grouped by folder + `prompts.raw.json` | Covers personal and group-shared prompts missed by workspace API keys |
+| **Knowledge Bases** | Full | `kb.json` + `_files.json` + all original uploaded binary/text files under `files/*` | Paginates `knowledgeFolder.searchAttachmentsOfKnowledgeFolders` and downloads binaries via `?proxy=true` |
 | **Scheduled Tasks** | Full | `automations/scheduled-tasks.json` | Personal scheduled agent prompts |
 | **Meetings** | Optional | `notes.md` (enhanced notes) + `transcript.md` (speaker-labeled) + `meeting.raw.json` | Auto-skipped if `"meetings"` is not in `auth.getUserProductAccess` |
 | **Apps** | Optional | `apps/apps.json` | Auto-skipped if `"apps"` is not rolled out to your account |

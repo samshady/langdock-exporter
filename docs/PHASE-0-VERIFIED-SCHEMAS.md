@@ -26,16 +26,16 @@ Verified read-only on 2026-12-15 against an authenticated `app.langdock.com` ses
 | **Chat Files** | `attachment.getFilesForConversation` | `{ conversationId: string }` | `Array<{ path, _metadata: { name, sizeInKb, mimeType, attachmentId } }>` |
 | **Projects List** | `projects.getProjectsForUser` | void | `Array<{ id, assistantId, color, name, type, description, model, chatsCount, isCreator }>` |
 | **Project Detail** | `projects.getProject` | `{ projectId: string }` | `{ id, name, description, instruction, model, Attachment[], Folder: { id, name, Attachments[] }, personalChatsCount, creator }` |
-| **Project Chats** | `conversation.getConversationsWithPreviews` | `{ projectId: string }` | `Array<{ id, name, createdAt, updatedAt, projectId, assistantId, creator, ... }>` |
+| **Project Chats** | `conversation.getConversationsWithPreviews` | `{ projectId: string, limit?: number, cursor?: number }` | `{ conversations: ConvMeta[], nextSkip: number \| null, totalCount: number, filterCounts }` |
 | **Library Folders** | `folders.getFolders` | void | `Array<{ id, name, description, createdAt, updatedAt, projectId, role, attachmentCount, isShared }>` |
 | **Library Files** | `folders.getFolderAttachments` | `{ folderId: string }` | `Array<{ id, folderId, name, type, mimeType, fileSize, path, createdAt, updatedAt, syncStatus }>` |
 | **Recent Files** | `attachment.getRecentFiles` | `{}` | Recent attachment list |
-| **Knowledge Bases** | `knowledgeFolder.getKnowledgeFolders` | void | `Array<{ id, name, description, createdAt, updatedAt, attachmentCount, isShared, owner }>` |
+| **Knowledge Bases** | `knowledgeFolder.getKnowledgeFolders`, `knowledgeFolder.getKnowledgeFolder`, `knowledgeFolder.searchAttachmentsOfKnowledgeFolders` | void / `{ knowledgeFolderId }` / `{ knowledgeFolderId, limit: 50, cursor?: number }` | Folder metadata + paginated `{ attachments: Attachment[], nextSkip, totalCount }` (downloadable via `/api/storage/attachment/<id>/<name>?proxy=true`) |
 | **Skills List** | `skills.listSkills` | `{ filter: "yours"|"shared"|"added"|"all", limit: 50, sortBy: "newest", direction: "forward", cursor?: string }` | `{ items: SkillMeta[], nextCursor: string | null }` |
 | **Skill ZIP** | `/api/storage/download-skill?skillId=<id>` | query param | Raw `.zip` binary (`application/zip`) |
 | **Agents** | `assistants.searchAssistantsForUser` | `{ limit: 64, query: "", includeUnnamedAgents: false, filter: null, orderBy: { uniqueUsers: "desc" }, includeTemplates: false, labelIds: null, createdByUserIds: null, createdAtFrom: null, createdAtTo: null, integrationIds: null, sharedWithWorkspace: null, sharedWithGroupIds: null, direction: "forward", cursor?: string }` | Paginated user-accessible agents |
-| **Workflows** | `workflows.getDraftWorkflows`, `workflows.getSharedWorkflows` | void | Workflow lists accessible to the user |
-| **Prompt Library** | `prompt.getPrompts` | void | `{ private: Prompt[], workspace: Prompt[], [folderId]: Prompt[] }` |
+| **Workflows** | `workflows.getDraftWorkflows`, `workflows.getSharedWorkflows`, `workflows.getWorkflowCanvas` | void / `{ workflowId: string }` | Workflow lists + complete workflow canvas graph (`nodes`, `edges`, `version`, `versions`, `integrations`, `callInterface`, `activeVersion`) |
+| **Prompt Library** | `prompt.getPrompts` | void | `{ [groupKey]: { id, name, prompts: Prompt[] } }` |
 | **Scheduled Tasks** | `automations.list` | void | `Automation[]` |
 | **Meetings (Optional)** | `meetings.list` | `{ limit: 25, ownedOnly: true, direction: "forward", cursor?: string }` | Paginated user meetings (gated by `"meetings"` in `auth.getUserProductAccess`) |
 | **Apps (Optional)** | `apps.list` | void | User-accessible Langdock Apps (gated by `"apps"` in `auth.getUserProductAccess`) |

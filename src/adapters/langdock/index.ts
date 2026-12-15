@@ -80,7 +80,7 @@ export const LANGDOCK_MODULES: readonly LangdockModuleDescriptor[] = [
     id: "knowledge",
     label: "Knowledge bases",
     tier: 2,
-    notes: "Knowledge base folder details and file summaries.",
+    notes: "Knowledge base folders and all uploaded files.",
   },
   {
     id: "automations",
@@ -544,8 +544,8 @@ class LangdockProjectsAdapter implements EntityAdapter {
           this.queue,
           "conversation.getConversationsWithPreviews",
           chatCursor === undefined
-            ? { projectId: meta.id }
-            : { projectId: meta.id, cursor: chatCursor },
+            ? { projectId: meta.id, limit: 25 }
+            : { projectId: meta.id, limit: 25, cursor: chatCursor },
           signal,
         );
       if (chatsRes.status !== 200 || !chatsRes.data) break;
@@ -792,9 +792,10 @@ class LangdockKnowledgeAdapter implements EntityAdapter {
 
   async exportItem(
     meta: EntityItemMeta,
-    _options: ExportOptions,
+    options: ExportOptions,
     signal?: AbortSignal,
   ): Promise<ExportFileEntry[]> {
+    const files: ExportFileEntry[] = [];
     const detail = await trpcQuery<Record<string, unknown>>(
       this.queue,
       "knowledgeFolder.getKnowledgeFolder",
@@ -802,12 +803,76 @@ class LangdockKnowledgeAdapter implements EntityAdapter {
       signal,
     );
     const slug = `${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
-    return [
-      {
-        path: `knowledge-bases/${slug}/kb.json`,
-        content: JSON.stringify(detail.data ?? meta, null, 2) + "\n",
-      },
-    ];
+    const dir = `knowledge-bases/${slug}`;
+    files.push({
+      path: `${dir}/kb.json`,
+      content: JSON.stringify(detail.data ?? meta, null, 2) + "\n",
+    });
+
+    type KbAttachment = {
+      id: string;
+      name: string;
+      type?: string;
+      mimeType?: string;
+      fileSize?: number;
+      url?: string | null;
+      path?: string | null;
+      createdAt?: string;
+    };
+    type KbSearchResponse = {
+      attachments?: KbAttachment[];
+      nextSkip?: number | null;
+      totalCount?: number;
+    };
+
+    const allAttachments: KbAttachment[] = [];
+    const seenIds = new Set<string>();
+    let cursor: number | undefined;
+    while (true) {
+      const pageRes: { status: number; data: KbSearchResponse | null; raw: unknown } =
+        await trpcQuery<KbSearchResponse>(
+          this.queue,
+          "knowledgeFolder.searchAttachmentsOfKnowledgeFolders",
+          cursor === undefined
+            ? { knowledgeFolderId: meta.id, limit: 50 }
+            : { knowledgeFolderId: meta.id, limit: 50, cursor },
+          signal,
+        );
+      if (pageRes.status !== 200 || !pageRes.data?.attachments) break;
+      let added = 0;
+      for (const att of pageRes.data.attachments) {
+        if (!att?.id || seenIds.has(att.id)) continue;
+        seenIds.add(att.id);
+        allAttachments.push(att);
+        added += 1;
+      }
+      const next: number | undefined = pageRes.data.nextSkip ?? undefined;
+      if (next === undefined || next === cursor || added === 0) break;
+      cursor = next;
+    }
+
+    if (options.includeRawJson && allAttachments.length > 0) {
+      files.push({
+        path: `${dir}/_files.json`,
+        content: JSON.stringify(allAttachments, null, 2) + "\n",
+      });
+    }
+
+    const used = new Set<string>();
+    for (const att of allAttachments) {
+      if (!att.id || !att.name) continue;
+      const safeName = deduplicateFilename(att.name, used);
+      const dl = await fetchStorageBinary(
+        this.queue,
+        buildAttachmentProxyPath(att.id, att.name),
+        signal,
+      );
+      if (dl.bytes) {
+        files.push({ path: `${dir}/files/${safeName}`, content: dl.bytes });
+      }
+    }
+
+    return files;
   }
 }
 
@@ -1006,25 +1071,74 @@ class LangdockWorkflowsAdapter implements EntityAdapter {
 
   async exportItem(
     meta: EntityItemMeta,
-    _options: ExportOptions,
+    options: ExportOptions,
     signal?: AbortSignal,
   ): Promise<ExportFileEntry[]> {
-    const res = await trpcQuery<Record<string, unknown>>(
+    // getWorkflowCanvas returns the full workflow graph (nodes, edges, versions, integrations, callInterface).
+    const canvasRes = await trpcQuery<Record<string, unknown>>(
       this.queue,
-      "workflows.getWorkflow",
+      "workflows.getWorkflowCanvas",
       { workflowId: meta.id },
       signal,
     );
-    if (res.status !== 200 || !res.data) {
-      throw new Error(`Failed to fetch workflow detail (HTTP ${res.status})`);
+    let payload: Record<string, unknown> | null =
+      canvasRes.status === 200 && canvasRes.data ? canvasRes.data : null;
+
+    if (!payload) {
+      const fallbackRes = await trpcQuery<Record<string, unknown>>(
+        this.queue,
+        "workflows.getWorkflow",
+        { workflowId: meta.id },
+        signal,
+      );
+      if (fallbackRes.status !== 200 || !fallbackRes.data) {
+        throw new Error(`Failed to fetch workflow detail (HTTP ${canvasRes.status})`);
+      }
+      payload = fallbackRes.data;
     }
-    const name = `${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}.json`;
-    return [
+
+    const baseName = `${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
+    const files: ExportFileEntry[] = [
       {
-        path: `workflows/${name}`,
-        content: JSON.stringify(res.data, null, 2) + "\n",
+        path: `workflows/${baseName}.json`,
+        content: JSON.stringify(payload, null, 2) + "\n",
       },
     ];
+
+    if (options.includeMarkdown) {
+      const nodes = Array.isArray(payload.nodes)
+        ? (payload.nodes as Array<{ id?: string; type?: string; data?: { label?: string; name?: string; title?: string } }>)
+        : [];
+      const edges = Array.isArray(payload.edges) ? payload.edges : [];
+      const desc = typeof payload.description === "string" ? payload.description : "";
+      const status = typeof payload.status === "string" ? payload.status : "unknown";
+      const lines = [
+        `# ${meta.title}`,
+        "",
+        `- **Status:** ${status}`,
+        `- **Steps (nodes):** ${nodes.length}`,
+        `- **Connections (edges):** ${edges.length}`,
+      ];
+      if (desc) {
+        lines.push("", desc);
+      }
+      if (nodes.length > 0) {
+        lines.push("", "## Steps", "");
+        for (let i = 0; i < nodes.length; i += 1) {
+          const n = nodes[i];
+          const label = n?.data?.label || n?.data?.name || n?.data?.title || n?.id || `Step ${i + 1}`;
+          const kind = n?.type ? ` (\`${n.type}\`)` : "";
+          lines.push(`${i + 1}. ${label}${kind}`);
+        }
+      }
+      lines.push("");
+      files.push({
+        path: `workflows/${baseName}.md`,
+        content: lines.join("\n"),
+      });
+    }
+
+    return files;
   }
 }
 
