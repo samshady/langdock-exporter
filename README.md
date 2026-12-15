@@ -75,6 +75,7 @@ npm run package        # Validates manifests and writes store-ready ZIPs + AMO s
 - [docs/RESEARCH-EXTENSION-UX.md](docs/RESEARCH-EXTENSION-UX.md) - Narrow Side Panel UX guidelines and case studies (Obsidian Web Clipper, Bitwarden, 1Password, Raindrop, Readwise, NN/g)
 - [docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md](docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md) - Plain-language UX writing, category ordering, and Side Panel vs full-tab Options/FAQ information architecture
 - [docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md](docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md) - Store publishing (Edge Add-ons, CWS, Firefox AMO), enterprise IT/Intune policies, and GDPR/EU Data Act compliance
+- [docs/ROADMAP-RESTORE-AND-IMPORT.md](docs/ROADMAP-RESTORE-AND-IMPORT.md) - Restore & re-import feasibility by category (keeping the browser extension strictly read-only)
 
 ## License
 

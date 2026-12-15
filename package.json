@@ -1,6 +1,6 @@
 {
   "name": "langdock-exporter",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "Local-first, strictly read-only MV3 browser extension for exporting your authorized data from Langdock.",

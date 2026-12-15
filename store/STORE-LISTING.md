@@ -9,8 +9,10 @@ Ready-to-paste metadata, permission justifications, and reviewer instructions fo
 - **Short Summary (127 chars, <= 132 limit):**
   `Read-only local backup for your Langdock chats, projects, files, skills & workflows. Independent, not affiliated with Langdock.`
 - **Non-Affiliation Notice:** Independent open-source project. Not affiliated with, endorsed by, or officially connected to Langdock GmbH.
-- **Privacy Policy URL:** Link to `PRIVACY.md` in your public repository once published.
-- **Support / Source URL:** Link to your public repository once published.
+- **Privacy Policy URL:** `https://github.com/samshady/langdock-exporter/blob/main/PRIVACY.md`
+- **Homepage / Source URL:** `https://github.com/samshady/langdock-exporter`
+- **Support / Issues URL:** `https://github.com/samshady/langdock-exporter/issues`
+- **EU DSA Status (Chrome Web Store):** Non-Trader (free, open-source personal utility)
 
 ## 2. Full Store Description
 
@@ -67,6 +69,7 @@ For **Firefox AMO**, upload:
 
 ## 7. Included Visual Assets (`store/assets/`)
 
+- `logo-300x300.png` (`300x300`) - Store logo (Microsoft Edge Add-ons Partner Center)
 - `screenshot-1-sidepanel-light.png` (`1280x800`) - Full Backup Side Panel (Light mode)
 - `screenshot-2-thispage-dark.png` (`1280x800`) - 1-Click This Page & Save Menu (Dark mode)
 - `screenshot-3-options-general.png` (`1280x800`) - Full-Tab Settings, Help & Diagnostics page

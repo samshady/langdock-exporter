@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (2026-12-15)
+## 1.0.0 (2026-12-15)
 
 ### Highlights
 - **Full-Fidelity Upgraded Adapters (Verified on `app.langdock.com` `v7.29.38`):**

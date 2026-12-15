@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Data Exporter for Langdock",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "Read-only local backup for your Langdock chats, projects, files, skills & workflows. Independent, not affiliated with Langdock.",
   "icons": {
     "16": "icons/icon-16.png",
