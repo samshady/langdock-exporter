@@ -13,7 +13,7 @@ This extension fills that gap cleanly:
 - **100% local processing:** Zero external servers, zero telemetry, zero analytics. Single `host_permissions` entry (`https://app.langdock.com/*`) because attachments and Skill ZIPs download via Langdock's same-origin proxy endpoints.
 - **Mathematically read-only (`GET`-only):** Every HTTP call routes through `src/core/safe-get.ts`, which blocks any non-`GET` method, any third-party host, and any mutating URL path before `fetch()` executes. Zero DOM clicking, zero mutations.
 - **Respects Langdock's own permissions:** Uses your existing logged-in browser session (`credentials: "same-origin"`), so you can only export data you already have access to. No API keys required.
-- **3-Zone Side Panel UX (Chrome, Brave, Edge, Firefox):** Slim sticky header, 2-segment mode switcher (**This Page** for 1-click current Chat/Project export vs **Bulk Backup** for all 11 modules), hairline-separated module rows with offline Lucide SVG icons, progressive disclosure, live progress + coarse ETA + bounded activity feed, human error triage with **Retry failed**, and an Obsidian Web Clipper-style **Split Primary CTA** (**Streaming ZIP** | **Save to Folder** | **Dry-run Preview**).
+- **Calm, Plain-Language Side Panel + Dedicated Settings & FAQ Tab:** Slim sticky header with `?` (How It Works & Privacy) and gear (Settings), 2-segment mode switcher (**This Page** for 1-click current Chat/Project export vs **Full Backup** ordered by everyday frequency), clean category rows with `Recommended | All | None` presets, collapsed `Export options`, live progress + coarse ETA + human error triage with **Retry failed**, and an Obsidian Web Clipper-style **Split Primary CTA** (**Download as ZIP** | **Save to a folder** | **Preview item counts**). All set-once defaults, item caps, FAQs, IT security verification details, and Diagnostics live on a dedicated full-tab `options.html` page synced live via `chrome.storage.local`.
 - **Built for 500-2,000+ chats without OOM or WAF bans:** Sequential `RequestQueue` with jitter, global 429 freeze honoring `Retry-After` (up to 5m backoff, live 1s countdown, never aborts mid-batch), `runId` stale-cancellation guard, 32 MB disk-backed `Blob` spilling in `fflate` ZIPs, 50 MB streaming attachment cap (`readCappedBytes`), atomic folder writes (`writable.abort()`), and per-item `chrome.storage.local` incremental sync checkpoints.
 - **Unminified, auditable builds:** Both `dist/chrome-edge` and `dist/firefox` build with `minify: false` so IT security, Chrome Web Store, Edge Add-ons, and Firefox AMO reviewers can audit every line.
 
@@ -53,9 +53,9 @@ npm run build          # Builds unminified dist/chrome-edge and dist/firefox
 ### Quick Usage
 
 1. Open your logged-in `https://app.langdock.com` tab and click the **Langdock Exporter** toolbar icon to open the Side Panel.
-2. Click the refresh icon in the top-right header to run a read-only **Preflight** check across all modules.
-3. For a single item: stay on **This Page** while viewing any chat or project and click **Export Current Chat (ZIP)** (or click the split chevron to choose **Save to Folder** or **Dry-run Preview**).
-4. For full backups: switch to **Bulk Backup**, pick your modules, optionally adjust **Filters & sync** (Date range, Cap per module, Incremental sync), and click the footer CTA.
+2. For a single item: stay on **This Page** while viewing any chat or project and click **Export this chat (ZIP)** (or open the upward split menu to pick **Save to a folder** or **Preview item counts**).
+3. For full backups: switch to **Full Backup**, pick categories (`Recommended`, `All`, or individual rows), optionally expand **Export options** for Date range or **Only export new or changed items**, and click the footer CTA.
+4. Click `?` or **How it works** for plain-English FAQs and IT verification details, or click the gear icon for **General**, **Advanced** (item limits), and **Diagnostics** (connection check and last export report).
 
 ## Documentation Index
 
@@ -70,6 +70,7 @@ npm run build          # Builds unminified dist/chrome-edge and dist/firefox
 - [docs/RESEARCH-EXPORTER-PATTERNS.md](docs/RESEARCH-EXPORTER-PATTERNS.md) - Architecture survey of open-source AI chat exporters
 - [docs/RESEARCH-CLONED-EXPORTERS.md](docs/RESEARCH-CLONED-EXPORTERS.md) - Code-level teardown of `pionxzh/chatgpt-exporter`, `wanda1416/ai-chat-exporter`, and `Laumss/loominary`
 - [docs/RESEARCH-EXTENSION-UX.md](docs/RESEARCH-EXTENSION-UX.md) - Narrow Side Panel UX guidelines and case studies (Obsidian Web Clipper, Bitwarden, 1Password, Raindrop, Readwise, NN/g)
+- [docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md](docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md) - Plain-language UX writing, category ordering, and Side Panel vs full-tab Options/FAQ information architecture
 - [docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md](docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md) - Store publishing (Edge Add-ons, CWS, Firefox AMO), enterprise IT/Intune policies, and GDPR/EU Data Act compliance
 
 ## License

@@ -11,9 +11,11 @@
 ## 2. End-to-End Streaming Data Flow
 
 ```text
-Side Panel UI (src/sidepanel/index.html, main.ts, sidepanel.css, icons.ts)
+Side Panel UI (src/sidepanel/index.html, main.ts, sidepanel.css)
+  + Full-Tab Options / Help / Diagnostics (src/options/index.html, main.ts, options.css)
+  + Shared Prefs & Icons (src/shared/prefs.ts, icons.ts, synced live via chrome.storage.onChanged)
   |  1. Auto-syncs active tab context via chrome.tabs.onActivated / onUpdated (200ms debounce)
-  |  2. One-shot messages: GET_CONTEXT, PREFLIGHT
+  |  2. One-shot messages: GET_CONTEXT, PREFLIGHT (run from Diagnostics tab)
   |  3. Streaming Port: chrome.tabs.connect(tabId, { name: "langdock-export" })
   v
 Content Script in ISOLATED World on https://app.langdock.com/* (src/content/index.ts)
@@ -52,13 +54,13 @@ Dual Flat-Memory Delivery:
 - In **Save to Folder** mode, the Side Panel also reads `.langdock-export-index.json` from the chosen directory before starting and merges it with `chrome.storage.local`, writing the updated index back into the folder upon completion.
 - If a 500+ chat export is cancelled or the browser closes mid-run, every completed item is already persisted; re-running with **Incremental sync** checked skips all unchanged items automatically.
 
-## 4. Side Panel UX Architecture
+## 4. Two-Surface UX Architecture (Side Panel + Full-Tab Options)
 
-See [DESIGN.md](../DESIGN.md) and [docs/RESEARCH-EXTENSION-UX.md](RESEARCH-EXTENSION-UX.md) for the complete UI/UX specification:
+See [DESIGN.md](../DESIGN.md), [docs/RESEARCH-EXTENSION-UX.md](RESEARCH-EXTENSION-UX.md), and [docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md](RESEARCH-UX-COPY-AND-INFO-PAGE.md) for the complete UI/UX specification:
 
-- **3-Zone Frame (`100dvh`):** `44px` sticky header + `flex: 1` single-column scrollable workspace + `68px` sticky footer CTA bar with an upward origin-aware split format menu (`Streaming ZIP` | `Save to Folder` | `Dry-run Preview`).
-- **2-Segment Mode Switcher:** **This Page** (zero-config 1-click export of active `/chat/<id>` or `/projects/<id>`) and **Bulk Backup** (all 11 hairline-separated modules visible above the fold with offline 16px Lucide SVG icons).
-- **Resilience to Host Churn:** Zero DOM injection into Langdock's React tree; built-in Preflight probe shows per-module `Ready` / `Not enabled` / `Unavailable` pills; unknown message part types fall back cleanly to fenced JSON in Markdown and untouched raw JSON.
+- **Daily Side Panel (`100dvh`, zero jargon):** `44px` sticky header (`?` Help + gear Settings), `This Page` | `Full Backup` segmented switcher, 11 frequency-ordered category rows (`Recommended | All | None`), collapsed `Export options` (Date range + `Only export new or changed items`), and `68px` sticky footer with an upward split save menu (`Download as ZIP` | `Save to a folder` | `Preview item counts`) + `Read-only & private. How it works` footer.
+- **Full-Tab Settings, Help & Diagnostics (`options.html`, `open_in_tab: true`):** 2-column responsive layout (`General`, `Advanced`, `How It Works & Privacy`, `Diagnostics`) synced live with the Side Panel via `src/shared/prefs.ts` (`chrome.storage.local` + `onChanged`). Holds set-once format defaults, item limits, plain-English FAQs, IT security verification details, live workspace connection check, and last export report JSON.
+- **Resilience to Host Churn:** Zero DOM injection into Langdock's React tree; Diagnostics connection check shows per-category availability; unknown message part types fall back cleanly to fenced JSON in Markdown and untouched raw JSON.
 
 ## 5. Output Directory Structure
 

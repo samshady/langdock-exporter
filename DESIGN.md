@@ -25,7 +25,8 @@
 
 ## Layout & Narrow-Viewport Rules (320px to 420px)
 
-- **3-Zone Frame:** `44px` sticky header + `flex: 1` scrollable single-column body (`min-width: 0`, `overflow-wrap: anywhere`) + `68px` sticky footer CTA bar.
+- **3-Zone Frame (Side Panel, 320px to 420px):** `44px` sticky header (`?` Help & Privacy + gear Settings) + `flex: 1` scrollable single-column body (`min-width: 0`, `overflow-wrap: anywhere`) + `68px` sticky footer CTA bar (`Download as ZIP` | `Save to a folder` | `Preview item counts`) with 1-line trust footer (`Read-only & private. How it works`).
+- **Two-Surface Split (Side Panel vs Full-Tab `options.html`):** Keep everyday per-run controls in the Side Panel with plain user-facing copy (zero internal jargon such as `Preflight`, `Dry-run`, `Raw JSON`, `tRPC`, or `Streaming ZIP`). Move set-once defaults (`General`), testing item caps (`Advanced`), plain-language FAQs + IT security verification (`How It Works & Privacy`), and workspace connection checks + last report (`Diagnostics`) into a dedicated `options.html` (`open_in_tab: true`) synced live via `chrome.storage.local` (`src/shared/prefs.ts`).
 - **Short-Viewport Guard (`@media (max-height: 440px)`):** Unstick header and footer so workspace remains scrollable at high zoom or small popups.
 - **Touch & Pointer Targets:** Primary CTA and footer split chevron `>= 44px` tall; header icon buttons `36px` desktop (`44px` on `pointer: coarse`); module list rows full-row clickable `>= 36px` (`44px` on coarse pointer).
 

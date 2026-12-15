@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Langdock Exporter - Settings & Help</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <div class="options-layout">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <img src="icons/icon-32.png" alt="" width="24" height="24" class="brand-icon" />
+          <div>
+            <div class="brand-name">Langdock Exporter</div>
+            <div class="brand-ver" id="ext-version">v0.2.0</div>
+          </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Settings sections">
+          <a href="#general" class="nav-item is-active" data-section="general">
+            <span class="nav-ico" data-icon="settings" aria-hidden="true"></span>
+            <span>General</span>
+          </a>
+          <a href="#advanced" class="nav-item" data-section="advanced">
+            <span class="nav-ico" data-icon="sliders-horizontal" aria-hidden="true"></span>
+            <span>Advanced</span>
+          </a>
+          <a href="#help" class="nav-item" data-section="help">
+            <span class="nav-ico" data-icon="help-circle" aria-hidden="true"></span>
+            <span>How It Works & Privacy</span>
+          </a>
+          <a href="#diagnostics" class="nav-item" data-section="diagnostics">
+            <span class="nav-ico" data-icon="activity" aria-hidden="true"></span>
+            <span>Diagnostics</span>
+          </a>
+        </nav>
+
+        <div class="sidebar-foot">
+          Independent open-source tool. Not affiliated with Langdock GmbH.
+        </div>
+      </aside>
+
+      <main class="content">
+        <div class="save-toast" id="save-toast" role="status" aria-live="polite" hidden>
+          Saved
+        </div>
+
+        <!-- SECTION 1: General -->
+        <section id="sec-general" class="page-section" data-panel="general">
+          <header class="page-header">
+            <h1>General</h1>
+            <p class="page-lead">Choose your default backup format and manage saved export history. Changes save automatically.</p>
+          </header>
+
+          <div class="setting-group">
+            <h2>Default save method</h2>
+            <div class="radio-stack" role="radiogroup" aria-label="Default save method">
+              <label class="radio-row">
+                <input type="radio" name="delivery" value="zip" checked />
+                <span class="radio-copy">
+                  <strong>Download as ZIP</strong>
+                  <span>Saves one compressed .zip archive to your Downloads folder. Works in all browsers.</span>
+                </span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="delivery" value="folder" />
+                <span class="radio-copy">
+                  <strong>Save to a folder</strong>
+                  <span id="folder-support-note">Updates a folder on your computer directly without unzipping (Brave, Chrome, and Edge).</span>
+                </span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="delivery" value="dry-run" />
+                <span class="radio-copy">
+                  <strong>Preview item counts</strong>
+                  <span>Checks how many items are ready to export without downloading any files.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <h2>Output & repeat backups</h2>
+
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="opt-default-date">Default date range</label>
+                <p>Applies to Full Backup runs unless changed in the Side Panel.</p>
+              </div>
+              <select id="opt-default-date">
+                <option value="all">All time</option>
+                <option value="7">Last 7 days</option>
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </select>
+            </div>
+
+            <label class="setting-row setting-toggle">
+              <div class="setting-copy">
+                <strong>Also include original data files (.json)</strong>
+                <p>Saves readable Markdown documents plus raw backup data files useful for developers or future imports.</p>
+              </div>
+              <input type="checkbox" id="opt-raw-json" checked />
+            </label>
+
+            <label class="setting-row setting-toggle">
+              <div class="setting-copy">
+                <strong>Only export new or changed items by default</strong>
+                <p>Remembers items already backed up on this computer so repeat runs finish much faster.</p>
+              </div>
+              <input type="checkbox" id="opt-incremental" checked />
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <h2>Export history</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <strong id="history-count-label" class="tabular">0 items remembered on this computer</strong>
+                <p>Stored locally in your browser only. Clearing history does not delete any downloaded files.</p>
+              </div>
+              <button id="btn-clear-history" type="button" class="btn-secondary">
+                Clear export history
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 2: Advanced -->
+        <section id="sec-advanced" class="page-section" data-panel="advanced" hidden>
+          <header class="page-header">
+            <h1>Advanced</h1>
+            <p class="page-lead">Most people do not need to change these settings. They are mainly useful when testing a small backup first.</p>
+          </header>
+
+          <div class="setting-group">
+            <h2>Testing & limits</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <label for="opt-max-items">Limit items per category</label>
+                <p>Leave blank (or 0) for no limit. Set to 1 or 5 to test a quick sample backup.</p>
+              </div>
+              <input type="number" id="opt-max-items" min="0" max="10000" placeholder="No limit" class="tabular num-input" />
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <h2>Built-in safety guardrails</h2>
+            <ul class="plain-list">
+              <li><strong>Read-only enforcement:</strong> Every network call is restricted to HTTP GET requests against <code>app.langdock.com</code>.</li>
+              <li><strong>Per-file safety cap (50 MB):</strong> Oversized attachments are skipped automatically so your browser tab stays responsive.</li>
+              <li><strong>Polite request pacing:</strong> Requests run one at a time with automatic pause-and-resume if Langdock asks to slow down.</li>
+            </ul>
+          </div>
+
+          <div class="setting-group">
+            <h2>Reset</h2>
+            <div class="setting-row">
+              <div class="setting-copy">
+                <strong>Reset all settings</strong>
+                <p>Restores default format, date range, and advanced options (keeps your export history).</p>
+              </div>
+              <button id="btn-reset-prefs" type="button" class="btn-secondary">
+                Reset defaults
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- SECTION 3: How It Works & Privacy (FAQ) -->
+        <section id="sec-help" class="page-section" data-panel="help" hidden>
+          <header class="page-header">
+            <h1>How It Works & Privacy</h1>
+            <p class="page-lead">Plain answers on how your data is handled, what gets backed up, and security details for IT reviewers.</p>
+          </header>
+
+          <div class="setting-group">
+            <h2>Frequently asked questions</h2>
+
+            <details class="faq-item" open>
+              <summary>Does this change or delete anything in Langdock?</summary>
+              <p>No. The extension is strictly read-only. It never clicks buttons inside Langdock and blocks all write or delete requests at the network layer. You can only export items your own Langdock account already has access to.</p>
+            </details>
+
+            <details class="faq-item" open>
+              <summary>Where do my files go? Is anything sent to an external server?</summary>
+              <p>Everything stays 100% on your computer. There are no external servers, no cloud sync, no analytics, and no tracking. Your files are assembled inside your browser and saved directly to your Downloads folder or chosen folder.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary>What is the difference between "Download as ZIP" and "Save to a folder"?</summary>
+              <p><strong>Download as ZIP</strong> creates a single <code>.zip</code> file in your Downloads folder and works in every browser. <strong>Save to a folder</strong> (available in Brave, Chrome, and Edge) writes files straight into a folder you choose and skips unchanged items on future runs.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Why did my backup pause for a few seconds?</summary>
+              <p>During large backups of hundreds of chats, Langdock may temporarily ask the browser to slow down. The extension pauses automatically, shows a live countdown, and continues without losing any progress.</p>
+            </details>
+
+            <details class="faq-item">
+              <summary>Can I use this with my company Langdock account?</summary>
+              <p>Check with your IT team first and always save work backups to company-approved storage (such as your managed work laptop, OneDrive for Business, or SharePoint), never to personal accounts.</p>
+            </details>
+          </div>
+
+          <div class="setting-group">
+            <h2>What gets saved for each category</h2>
+            <table class="info-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Saved files</th>
+                </tr>
+              </thead>
+              <tbody id="category-table-body"></tbody>
+            </table>
+          </div>
+
+          <div class="setting-group">
+            <details class="faq-item">
+              <summary>Technical & IT security verification details</summary>
+              <ul class="plain-list">
+                <li><strong>Host permission:</strong> Limited strictly to <code>https://app.langdock.com/*</code> (no <code>&lt;all_urls&gt;</code>, no third-party domains).</li>
+                <li><strong>Browser permissions:</strong> <code>sidePanel</code>, <code>storage</code>, <code>unlimitedStorage</code> (for local export history), and <code>downloads</code>.</li>
+                <li><strong>Content Security Policy:</strong> <code>connect-src 'self' https://app.langdock.com;</code> prevents any outbound network call to external servers at the browser level.</li>
+                <li><strong>Auditability:</strong> Distributed as readable, unminified JavaScript so IT security teams can inspect every line of code.</li>
+                <li><strong>Independent project:</strong> Not affiliated with, endorsed by, or sponsored by Langdock GmbH.</li>
+              </ul>
+            </details>
+          </div>
+        </section>
+
+        <!-- SECTION 4: Diagnostics -->
+        <section id="sec-diagnostics" class="page-section" data-panel="diagnostics" hidden>
+          <header class="page-header">
+            <h1>Diagnostics & Troubleshooting</h1>
+            <p class="page-lead">Verify which Langdock categories are reachable in your workspace and inspect your most recent export report.</p>
+          </header>
+
+          <div class="setting-group">
+            <div class="group-head">
+              <h2>Workspace connection check</h2>
+              <button id="btn-run-check" type="button" class="btn-primary">
+                Run connection check
+              </button>
+            </div>
+            <p id="check-status" class="muted-note">
+              Keep an open Langdock tab signed in, then run a read-only check.
+            </p>
+            <table class="info-table" id="check-table" hidden>
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody id="check-table-body"></tbody>
+            </table>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-head">
+              <h2>Last export report</h2>
+              <div class="btn-row">
+                <button id="btn-copy-report" type="button" class="btn-secondary">Copy report</button>
+                <button id="btn-download-report" type="button" class="btn-secondary">Download JSON</button>
+              </div>
+            </div>
+            <pre id="last-report-pre" class="code-box">No export has been run in this browser profile yet.</pre>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

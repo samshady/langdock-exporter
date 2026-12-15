@@ -4,7 +4,6 @@ import type {
   ExportOptions,
   ExportProgress,
   ExportReport,
-  ProbeResult,
   SyncIndex,
 } from "../core/types.js";
 import {
@@ -15,10 +14,21 @@ import {
   writeEntryToDirectory,
   writeSyncIndexToDirectory,
 } from "../packaging/folder.js";
-import { ICONS, type IconName } from "./icons.js";
-
-const SYNC_STORAGE_KEY = "langdockExporterSyncIndex";
-const PREFS_STORAGE_KEY = "langdockExporterPrefs";
+import { ICONS, setSvgIcon, type IconName } from "../shared/icons.js";
+import {
+  DEFAULT_PREFS,
+  PREFS_STORAGE_KEY,
+  SYNC_STORAGE_KEY,
+  hasChromeApi,
+  loadPrefs,
+  loadSyncIndex,
+  openOptionsSection,
+  saveLastReport,
+  savePrefs,
+  saveSyncIndex,
+  type DeliveryMode,
+  type ExporterPrefs,
+} from "../shared/prefs.js";
 
 const MODULE_ICONS: Record<EntityModuleId, IconName> = {
   "chats-v1": "message-square",
@@ -36,7 +46,11 @@ const MODULE_ICONS: Record<EntityModuleId, IconName> = {
   apps: "blocks",
 };
 
-type DeliveryMode = "zip" | "folder" | "dry-run";
+const CORE_SUBTITLES: Partial<Record<EntityModuleId, string>> = {
+  "chats-v1": "Messages, Canvas docs & attachments",
+  projects: "Instructions, files & project chats",
+};
+
 type ActiveTabMode = "current" | "bulk";
 
 interface DetectedEntity {
@@ -46,8 +60,8 @@ interface DetectedEntity {
 }
 
 // DOM references
-const syncCountBadgeEl = document.getElementById("sync-count-badge") as HTMLSpanElement;
-const btnPreflight = document.getElementById("btn-preflight") as HTMLButtonElement;
+const btnHelp = document.getElementById("btn-help") as HTMLButtonElement;
+const btnSettings = document.getElementById("btn-settings") as HTMLButtonElement;
 const tabCurrent = document.getElementById("tab-current") as HTMLButtonElement;
 const tabBulk = document.getElementById("tab-bulk") as HTMLButtonElement;
 const panelCurrent = document.getElementById("panel-current") as HTMLElement;
@@ -58,20 +72,18 @@ const contextTitleEl = document.getElementById("context-title") as HTMLParagraph
 const contextSubtitleEl = document.getElementById("context-subtitle") as HTMLParagraphElement;
 const openLangdockRowEl = document.getElementById("open-langdock-row") as HTMLDivElement;
 const btnOpenLangdock = document.getElementById("btn-open-langdock") as HTMLButtonElement;
+const currentFormatNoteEl = document.getElementById("current-format-note") as HTMLSpanElement;
+const btnCurrentMoreSettings = document.getElementById("btn-current-more-settings") as HTMLButtonElement;
 
 const moduleListEl = document.getElementById("module-list") as HTMLDivElement;
-const btnSelectTier1 = document.getElementById("btn-select-tier1") as HTMLButtonElement;
+const btnSelectRecommended = document.getElementById("btn-select-recommended") as HTMLButtonElement;
 const btnSelectAll = document.getElementById("btn-select-all") as HTMLButtonElement;
 const btnSelectNone = document.getElementById("btn-select-none") as HTMLButtonElement;
 
-const optRawJsonCurrent = document.getElementById("opt-raw-json-current") as HTMLInputElement;
-const optRawJson = document.getElementById("opt-raw-json") as HTMLInputElement;
 const optDateRange = document.getElementById("opt-date-range") as HTMLSelectElement;
-const optMaxItems = document.getElementById("opt-max-items") as HTMLInputElement;
 const optIncremental = document.getElementById("opt-incremental") as HTMLInputElement;
-const btnClearSync = document.getElementById("btn-clear-sync") as HTMLButtonElement;
-const currentOptsSummaryEl = document.getElementById("current-opts-summary") as HTMLSpanElement;
 const bulkOptsSummaryEl = document.getElementById("bulk-opts-summary") as HTMLSpanElement;
+const btnBulkMoreSettings = document.getElementById("btn-bulk-more-settings") as HTMLButtonElement;
 
 const jobSectionEl = document.getElementById("job-section") as HTMLElement;
 const jobHeadlineEl = document.getElementById("job-headline") as HTMLSpanElement;
@@ -82,37 +94,28 @@ const summaryStripEl = document.getElementById("summary-strip") as HTMLDivElemen
 const errorTriageEl = document.getElementById("error-triage") as HTMLDivElement;
 const errorListEl = document.getElementById("error-list") as HTMLDivElement;
 const btnRetryFailed = document.getElementById("btn-retry-failed") as HTMLButtonElement;
-const btnDownloadErrors = document.getElementById("btn-download-errors") as HTMLButtonElement;
-const btnCopyDebug = document.getElementById("btn-copy-debug") as HTMLButtonElement;
-const statusOutputEl = document.getElementById("status-output") as HTMLPreElement;
+const btnOpenDiagnostics = document.getElementById("btn-open-diagnostics") as HTMLButtonElement;
 
 const btnPrimaryCta = document.getElementById("btn-primary-cta") as HTMLButtonElement;
 const btnSplitMenu = document.getElementById("btn-split-menu") as HTMLButtonElement;
 const splitMenuEl = document.getElementById("split-menu") as HTMLDivElement;
 const trustIconEl = document.getElementById("trust-icon") as HTMLSpanElement;
+const btnHowItWorks = document.getElementById("btn-how-it-works") as HTMLButtonElement;
 
 let activeMode: ActiveTabMode = "current";
-let deliveryMode: DeliveryMode = "zip";
+let prefs: ExporterPrefs = { ...DEFAULT_PREFS };
 let activePort: chrome.runtime.Port | null = null;
 let activeTabId: number | null = null;
 let detectedEntity: DetectedEntity | null = null;
 let detectedTitle = "";
-let lastReport: ExportReport | null = null;
 let lastOptions: ExportOptions | null = null;
 let rateLimitTimer: ReturnType<typeof setInterval> | null = null;
 let ctxDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 let running = false;
-let syncedCount = 0;
-
-function setSvgIcon(container: HTMLElement, name: IconName): void {
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(ICONS[name], "image/svg+xml");
-  const svg = doc.documentElement;
-  container.replaceChildren(document.importNode(svg, true));
-}
 
 function hydrateStaticIcons(): void {
-  setSvgIcon(btnPreflight, "refresh-cw");
+  setSvgIcon(btnHelp, "help-circle");
+  setSvgIcon(btnSettings, "settings");
   setSvgIcon(btnSplitMenu, "chevron-up");
   setSvgIcon(trustIconEl, "lock");
   setSvgIcon(contextIconEl, "message-square");
@@ -137,7 +140,6 @@ function base64ToUint8(b64: string): Uint8Array {
   return out;
 }
 
-// Coarse, honest ETA (NN/g guidance: never show jittery hyper-precise countdowns).
 function formatCoarseEta(sec: number): string {
   if (sec < 15) return "Less than 15s left";
   if (sec < 60) return `About ${Math.ceil(sec / 10) * 10}s left`;
@@ -152,84 +154,22 @@ function clearRateLimitTimer(): void {
   }
 }
 
-const hasChromeApi = typeof chrome !== "undefined";
-
-async function loadSyncIndex(): Promise<SyncIndex> {
-  if (!hasChromeApi || !chrome.storage?.local) return {};
-  try {
-    const res = await chrome.storage.local.get(SYNC_STORAGE_KEY);
-    const val = res[SYNC_STORAGE_KEY];
-    return val && typeof val === "object" ? (val as SyncIndex) : {};
-  } catch {
-    return {};
+function applyPrefsToUi(): void {
+  optDateRange.value = prefs.dateRange;
+  optIncremental.checked = prefs.incremental;
+  for (const item of splitMenuEl.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
+    item.setAttribute("aria-checked", String(item.dataset.mode === prefs.delivery));
   }
-}
+  currentFormatNoteEl.textContent = prefs.rawJson
+    ? "Saves readable Markdown documents, attachments & data files."
+    : "Saves readable Markdown documents and attachments.";
 
-async function saveSyncIndex(index: SyncIndex): Promise<void> {
-  syncedCount = Object.keys(index).length;
-  syncCountBadgeEl.textContent = `${syncedCount} synced`;
-  updateDisclosureSummaries();
-  if (!hasChromeApi || !chrome.storage?.local) return;
-  try {
-    await chrome.storage.local.set({ [SYNC_STORAGE_KEY]: index });
-  } catch {
-    // Non-fatal in standalone preview
-  }
-}
-
-async function loadPrefs(): Promise<void> {
-  if (!hasChromeApi || !chrome.storage?.local) return;
-  try {
-    const res = await chrome.storage.local.get(PREFS_STORAGE_KEY);
-    const p = res[PREFS_STORAGE_KEY] as Record<string, unknown> | undefined;
-    if (!p) return;
-    if (p.delivery === "zip" || p.delivery === "folder" || p.delivery === "dry-run") {
-      deliveryMode = p.delivery;
-    }
-    if (typeof p.dateRange === "string") optDateRange.value = p.dateRange;
-    if (typeof p.maxItems === "string") optMaxItems.value = p.maxItems;
-    if (typeof p.incremental === "boolean") optIncremental.checked = p.incremental;
-    if (typeof p.rawJson === "boolean") {
-      optRawJson.checked = p.rawJson;
-      optRawJsonCurrent.checked = p.rawJson;
-    }
-  } catch {
-    // Standalone preview
-  }
-}
-
-function persistPrefs(): void {
-  updateDisclosureSummaries();
-  updatePrimaryCta();
-  if (!hasChromeApi || !chrome.storage?.local) return;
-  try {
-    void chrome.storage.local.set({
-      [PREFS_STORAGE_KEY]: {
-        delivery: deliveryMode,
-        dateRange: optDateRange.value,
-        maxItems: optMaxItems.value,
-        incremental: optIncremental.checked,
-        rawJson: optRawJson.checked,
-      },
-    });
-  } catch {
-    // Standalone preview
-  }
-}
-
-function updateDisclosureSummaries(): void {
-  currentOptsSummaryEl.textContent = optRawJsonCurrent.checked
-    ? "Markdown + Raw JSON"
-    : "Markdown only";
-
-  const dateText =
-    optDateRange.value === "all" ? "All time" : `Last ${optDateRange.value}d`;
-  const syncText = optIncremental.checked
-    ? `Incremental (${syncedCount})`
-    : "Full re-export";
-  const capVal = Number.parseInt(optMaxItems.value, 10);
-  const capText = Number.isFinite(capVal) && capVal > 0 ? `, Cap ${capVal}` : "";
+  const dateText = prefs.dateRange === "all" ? "All time" : `Last ${prefs.dateRange}d`;
+  const syncText = prefs.incremental ? "new & changed" : "all items";
+  const capVal = Number.parseInt(prefs.maxItems, 10);
+  const capText = Number.isFinite(capVal) && capVal > 0 ? `, limit ${capVal}` : "";
   bulkOptsSummaryEl.textContent = `${dateText}, ${syncText}${capText}`;
+  updatePrimaryCta();
 }
 
 function setActiveTab(mode: ActiveTabMode): void {
@@ -248,12 +188,10 @@ function setActiveTab(mode: ActiveTabMode): void {
 }
 
 function setDeliveryMode(mode: DeliveryMode): void {
-  deliveryMode = mode;
-  for (const item of splitMenuEl.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
-    item.setAttribute("aria-checked", String(item.dataset.mode === mode));
-  }
+  prefs = { ...prefs, delivery: mode };
   closeSplitMenu();
-  persistPrefs();
+  applyPrefsToUi();
+  void savePrefs(prefs);
 }
 
 function openSplitMenu(): void {
@@ -276,7 +214,7 @@ function getSelectedModules(): EntityModuleId[] {
 function updatePrimaryCta(): void {
   const splitWrap = btnPrimaryCta.parentElement;
   if (running) {
-    btnPrimaryCta.textContent = "Cancel (keep completed)";
+    btnPrimaryCta.textContent = "Stop export (keeps saved items)";
     btnPrimaryCta.classList.add("is-cancel");
     btnPrimaryCta.disabled = false;
     btnSplitMenu.disabled = true;
@@ -288,39 +226,45 @@ function updatePrimaryCta(): void {
   btnSplitMenu.disabled = false;
 
   const targetSuffix =
-    deliveryMode === "folder"
-      ? "to Folder"
-      : deliveryMode === "dry-run"
-        ? "(Dry Run)"
+    prefs.delivery === "folder"
+      ? "to folder"
+      : prefs.delivery === "dry-run"
+        ? "(preview)"
         : "(ZIP)";
 
   if (activeMode === "current") {
     if (!detectedEntity) {
-      btnPrimaryCta.textContent = "Open a Chat or Project to Export";
+      btnPrimaryCta.textContent = "Open a chat or project to export";
       btnPrimaryCta.disabled = true;
       splitWrap?.classList.add("is-disabled");
       return;
     }
-    const what = detectedEntity.kind === "chat" ? "Current Chat" : "Current Project";
+    const what = detectedEntity.kind === "chat" ? "this chat" : "this project";
     btnPrimaryCta.textContent = `Export ${what} ${targetSuffix}`;
     btnPrimaryCta.disabled = false;
     splitWrap?.classList.remove("is-disabled");
   } else {
-    const count = getSelectedModules().length;
-    if (count === 0) {
-      btnPrimaryCta.textContent = "Select at least 1 module";
+    const selected = getSelectedModules();
+    if (selected.length === 0) {
+      btnPrimaryCta.textContent = "Select at least 1 category";
       btnPrimaryCta.disabled = true;
       splitWrap?.classList.add("is-disabled");
       return;
     }
-    const verb = deliveryMode === "folder" ? "Sync" : "Export";
-    btnPrimaryCta.textContent = `${verb} ${count} ${count === 1 ? "Module" : "Modules"} ${targetSuffix}`;
+    if (selected.length === 1) {
+      const mod = LANGDOCK_MODULES.find((m) => m.id === selected[0]);
+      btnPrimaryCta.textContent = `Back up ${mod?.label ?? "1 category"} ${targetSuffix}`;
+    } else if (selected.length === LANGDOCK_MODULES.length) {
+      btnPrimaryCta.textContent = `Back up everything ${targetSuffix}`;
+    } else {
+      btnPrimaryCta.textContent = `Back up ${selected.length} categories ${targetSuffix}`;
+    }
     btnPrimaryCta.disabled = false;
     splitWrap?.classList.remove("is-disabled");
   }
 }
 
-function renderModules(probeMap?: Map<EntityModuleId, ProbeResult>): void {
+function renderModules(): void {
   const prevChecked = new Set(getSelectedModules());
   const isInitial = moduleListEl.children.length === 0;
   moduleListEl.replaceChildren();
@@ -328,6 +272,7 @@ function renderModules(probeMap?: Map<EntityModuleId, ProbeResult>): void {
   for (const mod of LANGDOCK_MODULES) {
     const row = document.createElement("label");
     row.className = "module-row";
+    row.title = mod.notes;
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
@@ -347,32 +292,28 @@ function renderModules(probeMap?: Map<EntityModuleId, ProbeResult>): void {
     ico.setAttribute("aria-hidden", "true");
     setSvgIcon(ico, MODULE_ICONS[mod.id] ?? "folder");
 
+    const textCol = document.createElement("span");
+    textCol.className = "module-text-col";
+
     const label = document.createElement("span");
     label.className = "module-label";
     label.textContent = mod.label;
-    label.title = mod.notes;
+    textCol.appendChild(label);
 
-    row.append(checkbox, checkBoxVisual, ico, label);
+    const subText = CORE_SUBTITLES[mod.id];
+    if (subText) {
+      const sub = document.createElement("span");
+      sub.className = "module-sub";
+      sub.textContent = subText;
+      textCol.appendChild(sub);
+    }
 
-    const probe = probeMap?.get(mod.id);
-    if (probe) {
-      const badge = document.createElement("span");
-      if (probe.status === "available") {
-        badge.className = "pill pill-ok";
-        badge.textContent = "Ready";
-      } else if (probe.featureFlagged) {
-        badge.className = "pill pill-muted";
-        badge.textContent = "Not enabled";
-      } else {
-        badge.className = "pill pill-err";
-        badge.textContent = "Unavailable";
-      }
-      badge.title = probe.detail;
-      row.appendChild(badge);
-    } else if (mod.featureFlagged) {
+    row.append(checkbox, checkBoxVisual, ico, textCol);
+
+    if (mod.featureFlagged) {
       const badge = document.createElement("span");
       badge.className = "pill pill-muted";
-      badge.textContent = "Optional";
+      badge.textContent = "If enabled";
       row.appendChild(badge);
     }
 
@@ -411,7 +352,6 @@ function appendFeedRow(
   row.append(ico, text, right);
   activityFeedEl.appendChild(row);
 
-  // Keep feed bounded so DOM never bloats on 1,000+ chat exports.
   while (activityFeedEl.children.length > 60) {
     activityFeedEl.firstElementChild?.remove();
   }
@@ -422,7 +362,6 @@ function appendFeedRow(
 
 function setRunningState(isRunning: boolean): void {
   running = isRunning;
-  btnPreflight.disabled = isRunning;
   tabCurrent.disabled = isRunning;
   tabBulk.disabled = isRunning;
   for (const el of moduleListEl.querySelectorAll<HTMLInputElement>("input[type='checkbox']")) {
@@ -439,7 +378,6 @@ async function getActiveLangdockTab(): Promise<chrome.tabs.Tab | null> {
 
 async function refreshContext(): Promise<void> {
   if (!hasChromeApi || !chrome.tabs?.query) {
-    // Standalone browser preview mode (for Playwright / design QA)
     detectedEntity = {
       kind: "chat",
       moduleId: "chats-v1",
@@ -447,8 +385,9 @@ async function refreshContext(): Promise<void> {
     };
     contextIconEl.classList.add("is-detected");
     setSvgIcon(contextIconEl, "message-square");
-    contextTitleEl.textContent = "Current Chat detected";
-    contextSubtitleEl.textContent = "Ready for instant 1-click Markdown + JSON export.";
+    contextTitleEl.textContent = "Quarterly Strategy Review";
+    contextSubtitleEl.textContent =
+      "Ready to save this chat with its Canvas docs and attachments.";
     openLangdockRowEl.hidden = true;
     updatePrimaryCta();
     return;
@@ -460,9 +399,9 @@ async function refreshContext(): Promise<void> {
     detectedEntity = null;
     contextIconEl.classList.remove("is-detected");
     setSvgIcon(contextIconEl, "external-link");
-    contextTitleEl.textContent = "Not on Langdock";
+    contextTitleEl.textContent = "Open Langdock to start";
     contextSubtitleEl.textContent =
-      "Switch to an authenticated Langdock tab to export chats, projects, or files.";
+      "Switch to a Langdock tab you're signed into, then export from here.";
     openLangdockRowEl.hidden = false;
     updatePrimaryCta();
     return;
@@ -473,9 +412,7 @@ async function refreshContext(): Promise<void> {
 
   try {
     const ctx = (await chrome.tabs.sendMessage(tab.id, { type: "GET_CONTEXT" })) as {
-      url?: string;
       title?: string;
-      appRelease?: string;
       detectedEntity?: DetectedEntity | null;
     };
     detectedEntity = ctx?.detectedEntity ?? null;
@@ -487,23 +424,29 @@ async function refreshContext(): Promise<void> {
         contextIconEl,
         detectedEntity.kind === "chat" ? "message-square" : "folder-kanban",
       );
-      const kindLabel = detectedEntity.kind === "chat" ? "Chat" : "Project";
-      contextTitleEl.textContent = detectedTitle || `${kindLabel} ready`;
-      contextSubtitleEl.textContent = `${kindLabel} ${detectedEntity.id.slice(0, 8)} · ${ctx?.appRelease ?? "app.langdock.com"}`;
+      if (detectedEntity.kind === "chat") {
+        contextTitleEl.textContent = detectedTitle || "Current chat";
+        contextSubtitleEl.textContent =
+          "Ready to save this chat with its Canvas docs and attachments.";
+      } else {
+        contextTitleEl.textContent = detectedTitle || "Current project";
+        contextSubtitleEl.textContent =
+          "Ready to save project instructions, attached files, and project chats.";
+      }
     } else {
       contextIconEl.classList.remove("is-detected");
       setSvgIcon(contextIconEl, "folder-kanban");
-      contextTitleEl.textContent = "Langdock connected";
+      contextTitleEl.textContent = "Connected to Langdock";
       contextSubtitleEl.textContent =
-        "Open a specific Chat or Project for 1-click export, or switch to Bulk Backup.";
+        "Open any chat or project to export it, or switch to Full Backup.";
     }
   } catch {
     detectedEntity = null;
     contextIconEl.classList.remove("is-detected");
     setSvgIcon(contextIconEl, "refresh-cw");
-    contextTitleEl.textContent = "Refresh Langdock tab";
+    contextTitleEl.textContent = "Reload your Langdock tab";
     contextSubtitleEl.textContent =
-      "Reload app.langdock.com once after updating the extension to connect.";
+      "Refresh the Langdock page once so the extension can connect.";
   }
 
   updatePrimaryCta();
@@ -517,23 +460,23 @@ function scheduleContextRefresh(): void {
 }
 
 function computeSinceIso(): string | undefined {
-  const days = Number.parseInt(optDateRange.value, 10);
+  const days = Number.parseInt(prefs.dateRange, 10);
   if (!Number.isFinite(days) || days <= 0) return undefined;
   return new Date(Date.now() - days * 86_400_000).toISOString();
 }
 
 function humanizeError(msg: string): string {
   if (/401|403|unauthorized|forbidden/i.test(msg)) {
-    return "Access denied or session expired (refresh Langdock tab and retry)";
+    return "Your Langdock session expired. Refresh the Langdock tab and try again.";
   }
   if (/404|not found/i.test(msg)) {
-    return "Item no longer exists or was deleted";
+    return "Item was deleted or is no longer accessible.";
   }
   if (/429|rate limit/i.test(msg)) {
-    return "Rate limited by site (wait a minute, then retry failed)";
+    return "Langdock temporarily paused requests. Wait a moment, then retry failed items.";
   }
   if (/oversized|cap/i.test(msg)) {
-    return "File exceeded 50 MB safety cap";
+    return "Skipped file over 50 MB (size limit).";
   }
   return msg.slice(0, 100);
 }
@@ -543,7 +486,7 @@ function renderSummary(
   fileCount: number,
   downloadedFilename: string | null,
 ): void {
-  lastReport = report;
+  void saveLastReport(report);
   const exported = report.modules.reduce((s, m) => s + m.exported, 0);
   const skipped = report.modules.reduce((s, m) => s + m.skippedUnchanged, 0);
   const failed = report.modules.reduce((s, m) => s + m.failed, 0);
@@ -556,9 +499,9 @@ function renderSummary(
   summaryStripEl.hidden = false;
   summaryStripEl.replaceChildren();
   const tiles: ReadonlyArray<readonly [string, string]> = [
-    [String(exported), report.dryRun ? "Found" : "Exported"],
+    [String(exported), report.dryRun ? "Found" : "Saved"],
     [String(skipped), "Unchanged"],
-    [String(failed), "Failed"],
+    [String(failed), "Could not save"],
   ];
   for (const [val, label] of tiles) {
     const cell = document.createElement("div");
@@ -576,10 +519,10 @@ function renderSummary(
     : report.cancelled
       ? `Stopped early (${fileCount} files kept)`
       : report.dryRun
-        ? `Dry-run complete across ${report.modules.length} module(s)`
+        ? `Preview complete across ${report.modules.length} ${report.modules.length === 1 ? "category" : "categories"}`
         : downloadedFilename
           ? `Saved ${downloadedFilename} (${fileCount} files)`
-          : `Saved ${fileCount} files to folder`;
+          : `Saved ${fileCount} files to your folder`;
 
   if (report.errors.length > 0) {
     errorTriageEl.hidden = false;
@@ -591,15 +534,13 @@ function renderSummary(
     }
     for (const [reason, count] of grouped.entries()) {
       const line = document.createElement("div");
-      line.textContent = `${count}x ${reason}`;
+      line.textContent = count > 1 ? `${count} items: ${reason}` : reason;
       errorListEl.appendChild(line);
     }
     btnRetryFailed.hidden = !lastOptions || report.dryRun;
   } else {
     errorTriageEl.hidden = true;
   }
-
-  statusOutputEl.textContent = JSON.stringify(report, null, 2);
 }
 
 function handleProgress(progress: ExportProgress): void {
@@ -609,12 +550,12 @@ function handleProgress(progress: ExportProgress): void {
   if (progress.phase === "rate_limited" && progress.rateLimitWaitMs) {
     progressFillEl.classList.add("waiting");
     let remainingSec = Math.max(1, Math.ceil(progress.rateLimitWaitMs / 1000));
-    jobHeadlineEl.textContent = `Paused for rate limit. Resuming in ${remainingSec}s`;
+    jobHeadlineEl.textContent = `Langdock asked us to slow down. Continuing in ${remainingSec}s...`;
     jobEtaEl.textContent = `${remainingSec}s`;
-    appendFeedRow("warn", "clock", "Rate limit pause", `${remainingSec}s`);
+    appendFeedRow("warn", "clock", "Waiting briefly for Langdock", `${remainingSec}s`);
     rateLimitTimer = setInterval(() => {
       remainingSec = Math.max(0, remainingSec - 1);
-      jobHeadlineEl.textContent = `Paused for rate limit. Resuming in ${remainingSec}s`;
+      jobHeadlineEl.textContent = `Langdock asked us to slow down. Continuing in ${remainingSec}s...`;
       jobEtaEl.textContent = remainingSec > 0 ? `${remainingSec}s` : "";
       if (remainingSec <= 0) clearRateLimitTimer();
     }, 1000);
@@ -644,7 +585,7 @@ async function startExport(options: ExportOptions, delivery: "zip" | "folder"): 
   await refreshContext();
   if (!activeTabId) {
     jobSectionEl.hidden = false;
-    jobHeadlineEl.textContent = "Open https://app.langdock.com in the active tab first.";
+    jobHeadlineEl.textContent = "Open Langdock and sign in to get started.";
     return;
   }
 
@@ -674,7 +615,7 @@ async function startExport(options: ExportOptions, delivery: "zip" | "folder"): 
   progressFillEl.classList.remove("done", "waiting");
   progressFillEl.style.width = "6%";
   jobEtaEl.textContent = "";
-  jobHeadlineEl.textContent = "Starting read-only export...";
+  jobHeadlineEl.textContent = "Starting backup...";
 
   const port = chrome.tabs.connect(activeTabId, { name: "langdock-export" });
   activePort = port;
@@ -741,8 +682,13 @@ async function startExport(options: ExportOptions, delivery: "zip" | "folder"): 
 
     if (msg.type === "ERROR") {
       clearRateLimitTimer();
-      jobHeadlineEl.textContent = `Export failed: ${humanizeError(String(msg.error))}`;
-      statusOutputEl.textContent = String(msg.error);
+      jobHeadlineEl.textContent = humanizeError(String(msg.error));
+      errorTriageEl.hidden = false;
+      errorListEl.replaceChildren();
+      const line = document.createElement("div");
+      line.textContent = humanizeError(String(msg.error));
+      errorListEl.appendChild(line);
+      btnRetryFailed.hidden = true;
       port.disconnect();
       activePort = null;
       setRunningState(false);
@@ -765,7 +711,15 @@ async function startExport(options: ExportOptions, delivery: "zip" | "folder"): 
   });
 }
 
-// Mode tab listeners + ArrowLeft / ArrowRight keyboard navigation
+// Header & Footer deep links to full-tab options.html (singleton tab!)
+btnHelp.addEventListener("click", () => { void openOptionsSection("help"); });
+btnSettings.addEventListener("click", () => { void openOptionsSection("general"); });
+btnHowItWorks.addEventListener("click", () => { void openOptionsSection("help"); });
+btnCurrentMoreSettings.addEventListener("click", () => { void openOptionsSection("general"); });
+btnBulkMoreSettings.addEventListener("click", () => { void openOptionsSection("general"); });
+btnOpenDiagnostics.addEventListener("click", () => { void openOptionsSection("diagnostics"); });
+
+// Mode tabs + keyboard arrow support
 tabCurrent.addEventListener("click", () => setActiveTab("current"));
 tabBulk.addEventListener("click", () => setActiveTab("bulk"));
 for (const btn of [tabCurrent, tabBulk]) {
@@ -783,12 +737,12 @@ for (const btn of [tabCurrent, tabBulk]) {
 btnPrimaryCta.addEventListener("click", () => {
   if (running) {
     activePort?.postMessage({ type: "CANCEL_EXPORT" });
-    jobHeadlineEl.textContent = "Stopping and keeping completed items...";
+    jobHeadlineEl.textContent = "Stopping and keeping items already saved...";
     return;
   }
 
-  const isDryRun = deliveryMode === "dry-run";
-  const transport: "zip" | "folder" = deliveryMode === "folder" ? "folder" : "zip";
+  const isDryRun = prefs.delivery === "dry-run";
+  const transport: "zip" | "folder" = prefs.delivery === "folder" ? "folder" : "zip";
 
   if (activeMode === "current") {
     if (!detectedEntity) return;
@@ -798,7 +752,7 @@ btnPrimaryCta.addEventListener("click", () => {
         currentEntityId: detectedEntity.id,
         dryRun: isDryRun,
         incremental: false,
-        includeRawJson: optRawJsonCurrent.checked,
+        includeRawJson: prefs.rawJson,
         includeMarkdown: true,
       },
       transport,
@@ -808,13 +762,13 @@ btnPrimaryCta.addEventListener("click", () => {
 
   const modules = getSelectedModules();
   if (modules.length === 0) return;
-  const maxItemsVal = Number.parseInt(optMaxItems.value, 10);
+  const maxItemsVal = Number.parseInt(prefs.maxItems, 10);
   void startExport(
     {
       modules,
       dryRun: isDryRun,
-      incremental: optIncremental.checked,
-      includeRawJson: optRawJson.checked,
+      incremental: prefs.incremental,
+      includeRawJson: prefs.rawJson,
       includeMarkdown: true,
       maxItemsPerModule: Number.isFinite(maxItemsVal) && maxItemsVal > 0 ? maxItemsVal : undefined,
       sinceIso: computeSinceIso(),
@@ -831,8 +785,7 @@ btnSplitMenu.addEventListener("click", (e) => {
 
 for (const item of splitMenuEl.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
   item.addEventListener("click", () => {
-    const mode = item.dataset.mode as DeliveryMode;
-    setDeliveryMode(mode);
+    setDeliveryMode(item.dataset.mode as DeliveryMode);
   });
 }
 
@@ -849,81 +802,19 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// Header Preflight / Refresh
-btnPreflight.addEventListener("click", async () => {
-  btnPreflight.classList.add("is-spinning");
-  try {
-    await refreshContext();
-    if (!activeTabId) return;
-    const res = (await chrome.tabs.sendMessage(activeTabId, {
-      type: "PREFLIGHT",
-      moduleIds: LANGDOCK_MODULES.map((m) => m.id),
-    })) as { appRelease?: string; results: ProbeResult[] };
-    const map = new Map<EntityModuleId, ProbeResult>();
-    for (const r of res.results) map.set(r.moduleId, r);
-    renderModules(map);
-    const okCount = res.results.filter((r) => r.status === "available").length;
-    jobSectionEl.hidden = false;
-    jobHeadlineEl.textContent = `Connected (${res.appRelease ?? "Langdock"}): ${okCount} of ${res.results.length} modules ready`;
-    progressFillEl.style.width = "100%";
-    progressFillEl.classList.add("done");
-    statusOutputEl.textContent = JSON.stringify(res, null, 2);
-  } catch (err) {
-    jobSectionEl.hidden = false;
-    jobHeadlineEl.textContent =
-      err instanceof Error ? err.message : "Could not reach Langdock tab. Refresh the page.";
-  } finally {
-    btnPreflight.classList.remove("is-spinning");
-  }
-});
-
 btnOpenLangdock.addEventListener("click", () => {
   if (hasChromeApi && chrome.tabs?.create) {
     void chrome.tabs.create({ url: "https://app.langdock.com/chat" });
   }
 });
 
-btnClearSync.addEventListener("click", async () => {
-  await saveSyncIndex({});
-  jobSectionEl.hidden = false;
-  jobHeadlineEl.textContent = "Sync history cleared.";
-});
-
 btnRetryFailed.addEventListener("click", () => {
   if (!lastOptions) return;
-  const transport: "zip" | "folder" = deliveryMode === "folder" ? "folder" : "zip";
-  // With incremental sync on, already-succeeded items are skipped automatically.
+  const transport: "zip" | "folder" = prefs.delivery === "folder" ? "folder" : "zip";
   void startExport({ ...lastOptions, incremental: true, dryRun: false }, transport);
 });
 
-btnDownloadErrors.addEventListener("click", () => {
-  if (!lastReport) return;
-  const blob = new Blob([JSON.stringify(lastReport.errors, null, 2) + "\n"], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `langdock-export-errors-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
-});
-
-btnCopyDebug.addEventListener("click", async (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  try {
-    await navigator.clipboard.writeText(statusOutputEl.textContent || "{}");
-    btnCopyDebug.textContent = "Copied";
-    setTimeout(() => {
-      btnCopyDebug.textContent = "Copy debug JSON";
-    }, 1500);
-  } catch {
-    // Clipboard unavailable
-  }
-});
-
-btnSelectTier1.addEventListener("click", () => {
+btnSelectRecommended.addEventListener("click", () => {
   for (const el of moduleListEl.querySelectorAll<HTMLInputElement>("input[type='checkbox']")) {
     const mod = LANGDOCK_MODULES.find((m) => m.id === el.value);
     el.checked = mod?.tier === 1;
@@ -943,20 +834,35 @@ btnSelectNone.addEventListener("click", () => {
   updatePrimaryCta();
 });
 
-// Sync both Raw JSON checkboxes together
-optRawJsonCurrent.addEventListener("change", () => {
-  optRawJson.checked = optRawJsonCurrent.checked;
-  persistPrefs();
+optDateRange.addEventListener("change", () => {
+  prefs = { ...prefs, dateRange: optDateRange.value as ExporterPrefs["dateRange"] };
+  applyPrefsToUi();
+  void savePrefs(prefs);
 });
-optRawJson.addEventListener("change", () => {
-  optRawJsonCurrent.checked = optRawJson.checked;
-  persistPrefs();
+
+optIncremental.addEventListener("change", () => {
+  prefs = { ...prefs, incremental: optIncremental.checked };
+  applyPrefsToUi();
+  void savePrefs(prefs);
 });
-for (const ctrl of [optDateRange, optMaxItems, optIncremental]) {
-  ctrl.addEventListener("change", persistPrefs);
+
+// Live two-way sync whenever user edits defaults in options.html!
+if (hasChromeApi && chrome.storage?.onChanged) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes[PREFS_STORAGE_KEY]) {
+      void loadPrefs().then((loaded) => {
+        prefs = loaded;
+        applyPrefsToUi();
+      });
+    }
+    if (changes[SYNC_STORAGE_KEY]) {
+      applyPrefsToUi();
+    }
+  });
 }
 
-// Auto-update active-tab context on tab switches and SPA URL updates (without disrupting in-flight jobs).
+// Auto-update active-tab context on tab switches and SPA URL updates.
 if (hasChromeApi && chrome.tabs?.onActivated) {
   chrome.tabs.onActivated.addListener(() => {
     if (!running) scheduleContextRefresh();
@@ -970,24 +876,19 @@ if (hasChromeApi && chrome.tabs?.onUpdated) {
   });
 }
 
-// Disable Save-to-Folder on browsers without File System Access API (e.g. Firefox).
 if (!supportsDirectoryExport()) {
   const folderItem = splitMenuEl.querySelector<HTMLButtonElement>('[data-mode="folder"]');
   if (folderItem) {
     folderItem.disabled = true;
     const sub = folderItem.querySelector(".menu-item-sub");
-    if (sub) sub.textContent = "Chromium / Brave / Edge only";
+    if (sub) sub.textContent = "Available in Brave, Chrome, and Edge";
   }
 }
 
 hydrateStaticIcons();
 renderModules();
 void (async () => {
-  await loadPrefs();
-  setDeliveryMode(deliveryMode);
-  const idx = await loadSyncIndex();
-  syncedCount = Object.keys(idx).length;
-  syncCountBadgeEl.textContent = `${syncedCount} synced`;
-  updateDisclosureSummaries();
+  prefs = await loadPrefs();
+  applyPrefsToUi();
   await refreshContext();
 })();

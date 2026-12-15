@@ -21,6 +21,7 @@ const entries = [
   { name: "background", entry: resolve(root, "src/background/index.ts"), format: "es" },
   { name: "content", entry: resolve(root, "src/content/index.ts"), format: "iife" },
   { name: "sidepanel", entry: resolve(root, "src/sidepanel/main.ts"), format: "es" },
+  { name: "options", entry: resolve(root, "src/options/main.ts"), format: "es" },
 ];
 
 for (const item of entries) {
@@ -48,9 +49,11 @@ for (const item of entries) {
   });
 }
 
-// Copy static Side Panel HTML, CSS, and extension icons into staging.
+// Copy static Side Panel, Options page, and extension icons into staging.
 cpSync(resolve(root, "src/sidepanel/index.html"), resolve(stageDir, "sidepanel.html"));
 cpSync(resolve(root, "src/sidepanel/sidepanel.css"), resolve(stageDir, "sidepanel.css"));
+cpSync(resolve(root, "src/options/index.html"), resolve(stageDir, "options.html"));
+cpSync(resolve(root, "src/options/options.css"), resolve(stageDir, "options.css"));
 cpSync(resolve(root, "manifests/icons"), resolve(stageDir, "icons"), { recursive: true });
 
 for (const target of targets) {

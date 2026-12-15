@@ -3,25 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Data Exporter for Langdock</title>
+    <title>Langdock Exporter</title>
     <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
     <div class="app-shell">
-      <!-- Zone 1: Slim Sticky Header (44px) -->
+      <!-- Zone 1: Slim Sticky Header (44px) - Calm, zero jargon -->
       <header class="app-header">
         <div class="brand">
           <img src="icons/icon-32.png" alt="" width="20" height="20" class="brand-icon" />
           <h1 class="brand-title">Langdock Exporter</h1>
         </div>
         <div class="header-tools">
-          <span id="sync-count-badge" class="pill pill-muted tabular" title="Items tracked for incremental sync">0 synced</span>
           <button
-            id="btn-preflight"
+            id="btn-help"
             type="button"
             class="icon-btn"
-            aria-label="Test connection and refresh status"
-            title="Test connection (Preflight)"
+            aria-label="Help and Privacy"
+            title="Help & Privacy"
+          ></button>
+          <button
+            id="btn-settings"
+            type="button"
+            class="icon-btn"
+            aria-label="Settings"
+            title="Settings"
           ></button>
         </div>
       </header>
@@ -30,7 +36,7 @@
       <main class="workspace" id="workspace">
         <!-- Segmented Mode Switcher -->
         <div class="segmented-wrap">
-          <div class="segmented" role="tablist" aria-label="Export mode">
+          <div class="segmented" role="tablist" aria-label="Backup scope">
             <button
               id="tab-current"
               type="button"
@@ -51,15 +57,15 @@
               tabindex="-1"
               class="seg-btn"
             >
-              Bulk Backup
+              Full Backup
             </button>
           </div>
         </div>
 
-        <!-- Active / Recent Job Banner & Live Progress (persists across tab switches) -->
+        <!-- Active / Recent Export Progress & Calm Summary -->
         <section id="job-section" class="job-section" hidden aria-live="polite">
           <div class="job-header">
-            <span id="job-headline" class="job-headline">Preparing export...</span>
+            <span id="job-headline" class="job-headline">Preparing backup...</span>
             <span id="job-eta" class="job-eta tabular"></span>
           </div>
 
@@ -77,66 +83,43 @@
               <button id="btn-retry-failed" type="button" class="btn-inline-primary" hidden>
                 Retry failed
               </button>
-              <button id="btn-download-errors" type="button" class="btn-inline-ghost">
-                Download report
+              <button id="btn-open-diagnostics" type="button" class="btn-inline-ghost">
+                Open diagnostics
               </button>
             </div>
           </div>
-
-          <details id="details-raw" class="quiet-disclosure">
-            <summary class="disclosure-summary">
-              <span class="disclosure-label">Technical details</span>
-              <button id="btn-copy-debug" type="button" class="btn-link">Copy debug JSON</button>
-            </summary>
-            <pre id="status-output" class="status-output"></pre>
-          </details>
         </section>
 
-        <!-- TAB 1: This Page (1-click happy path) -->
+        <!-- TAB 1: This Page (Zero-config 1-click happy path) -->
         <section id="panel-current" role="tabpanel" aria-labelledby="tab-current" class="tab-panel">
           <div id="context-state" class="context-block">
             <div id="context-icon" class="context-icon" aria-hidden="true"></div>
             <div class="context-copy">
-              <p id="context-title" class="context-title">Checking active tab...</p>
+              <p id="context-title" class="context-title">Checking current tab...</p>
               <p id="context-subtitle" class="context-subtitle">
-                Open any Langdock chat or project for instant 1-click export.
+                Open any Langdock chat or project to save it in one click.
               </p>
             </div>
           </div>
 
           <div id="open-langdock-row" class="empty-cta-row" hidden>
             <button id="btn-open-langdock" type="button" class="btn-secondary-full">
-              Open app.langdock.com
+              Open Langdock
             </button>
           </div>
 
-          <details class="quiet-disclosure" id="current-opts-details">
-            <summary class="disclosure-summary">
-              <span class="disclosure-left">
-                <span class="disclosure-chevron" data-icon="chevron-right" aria-hidden="true"></span>
-                <span class="disclosure-label">Output format</span>
-              </span>
-              <span id="current-opts-summary" class="disclosure-meta">Markdown + Raw JSON</span>
-            </summary>
-            <div class="disclosure-body">
-              <label class="row-control">
-                <input type="checkbox" id="opt-raw-json-current" class="sr-only" checked />
-                <span class="custom-check" aria-hidden="true"></span>
-                <span class="row-text">
-                  <span class="row-title">Include lossless raw JSON</span>
-                  <span class="row-sub">Preserves complete API payload alongside Markdown</span>
-                </span>
-              </label>
-            </div>
-          </details>
+          <div class="quiet-hint-row">
+            <span id="current-format-note" class="row-sub">Saves readable Markdown documents and attachments.</span>
+            <button id="btn-current-more-settings" type="button" class="btn-link">Settings</button>
+          </div>
         </section>
 
-        <!-- TAB 2: Bulk Backup -->
+        <!-- TAB 2: Full Backup -->
         <section id="panel-bulk" role="tabpanel" aria-labelledby="tab-bulk" class="tab-panel" hidden>
           <div class="section-head">
-            <h2 class="section-title">Data modules</h2>
+            <h2 class="section-title">Choose what to back up</h2>
             <div class="section-actions">
-              <button id="btn-select-tier1" type="button" class="btn-link">Core</button>
+              <button id="btn-select-recommended" type="button" class="btn-link">Recommended</button>
               <button id="btn-select-all" type="button" class="btn-link">All</button>
               <button id="btn-select-none" type="button" class="btn-link">None</button>
             </div>
@@ -144,13 +127,14 @@
 
           <div id="module-list" class="module-list"></div>
 
+          <!-- Everyday Per-Run Options ONLY (advanced/set-once defaults live in options.html) -->
           <details class="quiet-disclosure" id="bulk-opts-details">
             <summary class="disclosure-summary">
               <span class="disclosure-left">
                 <span class="disclosure-chevron" data-icon="chevron-right" aria-hidden="true"></span>
-                <span class="disclosure-label">Filters & sync</span>
+                <span class="disclosure-label">Export options</span>
               </span>
-              <span id="bulk-opts-summary" class="disclosure-meta tabular">All time, Incremental</span>
+              <span id="bulk-opts-summary" class="disclosure-meta tabular">All time, new & changed</span>
             </summary>
             <div class="disclosure-body">
               <div class="field-row">
@@ -163,32 +147,18 @@
                 </select>
               </div>
 
-              <div class="field-row">
-                <label for="opt-max-items">Cap per module (0 = all)</label>
-                <input type="number" id="opt-max-items" min="0" max="10000" value="0" class="tabular" />
-              </div>
-
               <label class="row-control">
                 <input type="checkbox" id="opt-incremental" class="sr-only" checked />
                 <span class="custom-check" aria-hidden="true"></span>
                 <span class="row-text">
-                  <span class="row-title">Incremental sync</span>
-                  <span class="row-sub">Skip unchanged items on repeat exports</span>
-                </span>
-              </label>
-
-              <label class="row-control">
-                <input type="checkbox" id="opt-raw-json" class="sr-only" checked />
-                <span class="custom-check" aria-hidden="true"></span>
-                <span class="row-text">
-                  <span class="row-title">Include lossless raw JSON</span>
-                  <span class="row-sub">Keep original API JSON alongside Markdown</span>
+                  <span class="row-title">Only export new or changed items</span>
+                  <span class="row-sub">Skips items you already backed up on this computer</span>
                 </span>
               </label>
 
               <div class="field-row">
-                <span class="row-sub">Stored incremental checkpoints</span>
-                <button id="btn-clear-sync" type="button" class="btn-link">Reset history</button>
+                <span class="row-sub">Format, limits & export history</span>
+                <button id="btn-bulk-more-settings" type="button" class="btn-link">More settings...</button>
               </div>
             </div>
           </details>
@@ -200,13 +170,13 @@
         <div class="split-cta-wrap">
           <div class="split-cta">
             <button id="btn-primary-cta" type="button" class="cta-main">
-              Export Current Chat (ZIP)
+              Export this chat (ZIP)
             </button>
             <button
               id="btn-split-menu"
               type="button"
               class="cta-split"
-              aria-label="Choose export format"
+              aria-label="Choose how to save"
               aria-haspopup="menu"
               aria-expanded="false"
             ></button>
@@ -216,22 +186,22 @@
             <button type="button" role="menuitemradio" data-mode="zip" aria-checked="true" class="menu-item">
               <span class="menu-item-icon" data-icon="download" aria-hidden="true"></span>
               <span class="menu-item-copy">
-                <span class="menu-item-title">Streaming ZIP</span>
-                <span class="menu-item-sub">Single .zip archive, flat memory</span>
+                <span class="menu-item-title">Download as ZIP</span>
+                <span class="menu-item-sub">Saves one .zip file to your Downloads folder</span>
               </span>
             </button>
             <button type="button" role="menuitemradio" data-mode="folder" aria-checked="false" class="menu-item">
               <span class="menu-item-icon" data-icon="folder-open" aria-hidden="true"></span>
               <span class="menu-item-copy">
-                <span class="menu-item-title">Save to Folder</span>
-                <span class="menu-item-sub">Sync directly to local folder or vault</span>
+                <span class="menu-item-title">Save to a folder</span>
+                <span class="menu-item-sub">Updates a folder on your computer directly</span>
               </span>
             </button>
             <button type="button" role="menuitemradio" data-mode="dry-run" aria-checked="false" class="menu-item">
               <span class="menu-item-icon" data-icon="sliders-horizontal" aria-hidden="true"></span>
               <span class="menu-item-copy">
-                <span class="menu-item-title">Dry-run Preview</span>
-                <span class="menu-item-sub">Count items only, zero downloads</span>
+                <span class="menu-item-title">Preview item counts</span>
+                <span class="menu-item-sub">Check what will export without downloading</span>
               </span>
             </button>
           </div>
@@ -239,7 +209,8 @@
 
         <p class="trust-line">
           <span id="trust-icon" class="trust-icon" aria-hidden="true"></span>
-          <span>Local only (GET). Saves directly to your device.</span>
+          <span>Read-only & private.</span>
+          <button id="btn-how-it-works" type="button" class="trust-link">How it works</button>
         </p>
       </footer>
     </div>

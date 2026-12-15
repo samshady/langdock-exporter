@@ -38,6 +38,10 @@
     "default_title": "Data Exporter for Langdock",
     "default_panel": "sidepanel.html"
   },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
   "content_scripts": [
     {
       "matches": ["https://app.langdock.com/*"],
