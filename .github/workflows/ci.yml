@@ -3,8 +3,25 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+      - "LICENSE"
+      - "SECURITY.md"
+      - "CONTRIBUTING.md"
+      - "PRIVACY.md"
+      - "docs/**"
+      - "store/**"
   pull_request:
-    branches: [main]
+    paths-ignore:
+      - "README.md"
+      - "CHANGELOG.md"
+      - "LICENSE"
+      - "SECURITY.md"
+      - "CONTRIBUTING.md"
+      - "PRIVACY.md"
+      - "docs/**"
+      - "store/**"
 
 jobs:
   verify:
@@ -19,3 +36,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run package
+      - name: Lint Firefox build with web-ext (AMO validator)
+        run: npx --yes web-ext lint --source-dir dist/firefox
+      - name: Upload packaged build artifacts
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: langdock-exporter-packages
+          path: dist/packages/*.zip
+          retention-days: 7

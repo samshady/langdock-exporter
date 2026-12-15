@@ -1,0 +1,13 @@
+changelog:
+  categories:
+    - title: Bugfixes
+      labels:
+        - bug
+        - langdock-change
+    - title: Features & Improvements
+      labels:
+        - "*"
+    - title: Maintenance
+      labels:
+        - chore
+        - dependencies

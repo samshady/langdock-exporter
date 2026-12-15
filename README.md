@@ -4,6 +4,9 @@
 
 A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Bases, Skill ZIP bundles, Agents, Workflows, Prompts, Scheduled Tasks, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, 32 MB Blob-spilling streaming ZIP archives, or direct local folder / vault sync.
 
+![Full Backup Side Panel](store/assets/screenshot-1-sidepanel-light.png)
+![1-Click This Page Export (Dark Mode)](store/assets/screenshot-2-thispage-dark.png)
+
 ## Why This Exists
 
 Langdock's official public REST API (`api.langdock.com`) is designed for service-account workspace integrations and does not expose personal chat history, Projects, Library folders, Canvas documents, Meetings, Apps, or raw binary file downloads (Knowledge Base files and Skill ZIPs). The Compliance API is an enterprise-gated, workspace-wide eDiscovery endpoint that requires admin and works-council/DPO sign-off rather than a personal export tool.
@@ -63,6 +66,8 @@ npm run package        # Validates manifests and writes store-ready ZIPs + AMO s
 - [DESIGN.md](DESIGN.md) - Art direction, Light/Dark tokens, typography scale, motion & accessibility contract
 - [CHANGELOG.md](CHANGELOG.md) - Release history
 - [PRIVACY.md](PRIVACY.md) - Zero-collection local-only privacy policy
+- [SECURITY.md](SECURITY.md) - Security model and private vulnerability reporting
+- [CONTRIBUTING.md](CONTRIBUTING.md) - Local dev setup and non-negotiable read-only invariants
 - [SOURCE-BUILD.md](SOURCE-BUILD.md) - Reproducible build instructions for store and IT reviewers
 - [store/STORE-LISTING.md](store/STORE-LISTING.md) - Ready-to-paste Edge Add-ons, Chrome Web Store, and Firefox AMO metadata, permission justifications, and sanitized visual assets (`store/assets/`)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture, streaming Port protocol, and safety invariants

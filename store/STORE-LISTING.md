@@ -74,3 +74,35 @@ For **Firefox AMO**, upload:
 - `screenshot-2-thispage-dark.png` (`1280x800`) - 1-Click This Page & Save Menu (Dark mode)
 - `screenshot-3-options-general.png` (`1280x800`) - Full-Tab Settings, Help & Diagnostics page
 - `promo-tile-440x280.png` (`440x280`) - Small promotional tile (Chrome Web Store / Edge Add-ons)
+
+## 8. German Store Listing (DE - Recommended for DACH Users)
+
+Roughly 90% of Langdock workspaces are in Germany, Austria, and Switzerland. Add a `German (de)` store listing alongside English in Chrome Web Store, Microsoft Edge Add-ons, and Firefox AMO:
+
+- **Name (`de`, 27 chars, <= 75 limit):**
+  `Daten-Exporter für Langdock`
+- **Short Summary (`de`, 122 chars, <= 132 limit):**
+  `Lokales, nur lesendes Backup für deine Langdock-Chats, Projekte, Dateien, Skills & Workflows. Unabhängiges Open-Source-Tool.`
+- **Full Description (`de`):**
+
+```text
+Sichere deine eigenen Langdock-Chats, Canvas-Dokumente, Anhänge, Projekte, Library-Dateien, Prompt-Bibliothek, Agents, Skills, Workflows, Wissensdatenbanken (Knowledge Bases), geplante Aufgaben und Meetings direkt auf deinem Computer.
+
+100 % LOKAL & STRIKT NUR LESEND (READ-ONLY)
+- Alles läuft lokal in deinem Browser. Keine externen Server, keine Cloud, keine Analyse-Tools, kein Tracking.
+- Strikt nur lesend: Jeder Netzwerkaufruf ist auf HTTP GET gegen app.langdock.com beschränkt. Die Erweiterung klickt nichts auf der Seite an und blockiert Schreib- oder Löschbefehle direkt auf Netzwerkebene.
+- Nutzt deine bestehende Langdock-Anmeldung: Du kannst ausschließlich Daten exportieren, auf die dein eigenes Konto ohnehin Zugriff hat. Keine API-Keys nötig.
+
+SCHNELLES EINZEL-BACKUP & VOLLSTÄNDIGE SICHERUNG
+- Diese Seite (1 Klick): Speichert den aktuell geöffneten Chat oder das aktuelle Projekt inklusive Canvas-Dokumenten und Dateianhängen.
+- Vollständiges Backup: Sichert alle 11 Kategorien in einem Durchlauf mit optionalem Zeitraum-Filter und inkrementellem Abgleich ("Nur neue oder geänderte Elemente exportieren").
+- Saubere, offene Formate: Lesbares Markdown (.md) mit YAML-Frontmatter (direkt nutzbar in Obsidian, Notion oder Texteditoren), Original-Dateianhänge, komplette Skill-.zip-Pakete sowie optionale JSON-Rohdaten.
+- Zwei Speicherarten: Als ZIP herunterladen (funktioniert in jedem Browser, auch für 1+ GB Archive) oder direkt in einen lokalen Ordner speichern (out of the box in Chrome und Edge; in Brave nach Aktivierung von brave://flags/#file-system-access-api).
+
+UNABHÄNGIGES OPEN-SOURCE-PROJEKT
+Nicht verbunden mit, unterstützt von oder offiziell assoziiert mit der Langdock GmbH. Ausgeliefert als lesbares, nicht minifiziertes JavaScript für transparente Sicherheitsprüfung.
+```
+
+- **Target Search Terms (`en` + `de`):**
+  - English: `langdock export`, `langdock chat exporter`, `export langdock chats`, `langdock backup`, `langdock to markdown`, `langdock obsidian`
+  - German: `langdock chat exportieren`, `langdock daten exportieren`, `langdock chatverlauf speichern`, `langdock backup`, `langdock markdown export`

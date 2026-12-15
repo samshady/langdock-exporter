@@ -1,0 +1,64 @@
+name: Langdock Change / Export Breakage
+description: Report a category that stopped working after a Langdock update
+title: "[Langdock Change] "
+labels: ["langdock-change", "bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Langdock deploys updates continuously. Running **Diagnostics -> Run connection check** inside the extension Settings tab gives the exact release tag and failing category without exposing private data.
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Pre-flight & Privacy Check
+      options:
+        - label: I refreshed my open Langdock tab and tested on the latest extension version.
+          required: true
+        - label: I removed all company names, client data, personal details, workspace IDs, and private prompt content from logs and screenshots.
+          required: true
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Affected category
+      options:
+        - Chats
+        - Projects
+        - Library files
+        - Prompt library
+        - Agents
+        - Skills
+        - Workflows
+        - Knowledge bases
+        - Scheduled tasks
+        - Meetings
+        - Apps
+        - All categories
+    validations:
+      required: true
+
+  - type: input
+    id: app_release
+    attributes:
+      label: Langdock appRelease (from Diagnostics)
+      placeholder: "e.g. v7.29.38"
+    validations:
+      required: false
+
+  - type: input
+    id: env
+    attributes:
+      label: Browser & Extension Version
+      placeholder: "e.g. Edge 142 / Brave 1.85 / Firefox 144, Extension v1.0.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Sanitized Diagnostics output or error message
+      description: Paste the non-private error message or Diagnostics table status (no chat content or workspace IDs).
+      render: text
+    validations:
+      required: true
