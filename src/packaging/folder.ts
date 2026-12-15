@@ -22,6 +22,24 @@ export function isFatalFileSystemError(err: unknown): boolean {
   return typeof name === "string" && FATAL_FS_ERROR_NAMES.has(name);
 }
 
+export function isBraveBrowser(): boolean {
+  const nav = globalThis.navigator as
+    | (Navigator & { brave?: { isBrave?: () => Promise<boolean> } })
+    | undefined;
+  return Boolean(nav && "brave" in nav && nav.brave);
+}
+
+export function getDirectoryExportUnavailableReason(compact = false): string {
+  if (isBraveBrowser()) {
+    return compact
+      ? "In Brave, enable brave://flags/#file-system-access-api and relaunch"
+      : "Disabled in Brave by default. Open brave://flags/#file-system-access-api, set it to Enabled, and relaunch Brave.";
+  }
+  return compact
+    ? "Available in Chrome, Edge, or Brave (with File System Access enabled)"
+    : "Not supported in this browser. Available in Chrome, Edge, or Brave (after enabling brave://flags/#file-system-access-api).";
+}
+
 export function supportsDirectoryExport(): boolean {
   const win = globalThis as unknown as DirectoryPickerWindow;
   return typeof win.showDirectoryPicker === "function";
@@ -30,9 +48,7 @@ export function supportsDirectoryExport(): boolean {
 export async function pickExportDirectory(): Promise<FileSystemDirectoryHandle> {
   const win = globalThis as unknown as DirectoryPickerWindow;
   if (!win.showDirectoryPicker) {
-    throw new Error(
-      "Direct folder export is not supported in this browser. Use Streaming ZIP export instead.",
-    );
+    throw new Error(getDirectoryExportUnavailableReason(false));
   }
   return win.showDirectoryPicker({ id: "langdock-exporter", mode: "readwrite" });
 }

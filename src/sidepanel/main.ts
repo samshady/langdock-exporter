@@ -7,6 +7,7 @@ import type {
   SyncIndex,
 } from "../core/types.js";
 import {
+  getDirectoryExportUnavailableReason,
   isFatalFileSystemError,
   pickExportDirectory,
   readSyncIndexFromDirectory,
@@ -881,7 +882,7 @@ if (!supportsDirectoryExport()) {
   if (folderItem) {
     folderItem.disabled = true;
     const sub = folderItem.querySelector(".menu-item-sub");
-    if (sub) sub.textContent = "Available in Brave, Chrome, and Edge";
+    if (sub) sub.textContent = getDirectoryExportUnavailableReason(true);
   }
 }
 

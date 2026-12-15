@@ -1,6 +1,9 @@
 import { LANGDOCK_MODULES } from "../adapters/langdock/index.js";
 import type { ExportReport, ProbeResult } from "../core/types.js";
-import { supportsDirectoryExport } from "../packaging/folder.js";
+import {
+  getDirectoryExportUnavailableReason,
+  supportsDirectoryExport,
+} from "../packaging/folder.js";
 import { ICONS, setSvgIcon, type IconName } from "../shared/icons.js";
 import {
   DEFAULT_PREFS,
@@ -287,8 +290,7 @@ window.addEventListener("hashchange", () => {
 if (!supportsDirectoryExport()) {
   const folderRadio = document.querySelector<HTMLInputElement>('input[name="delivery"][value="folder"]');
   if (folderRadio) folderRadio.disabled = true;
-  folderSupportNoteEl.textContent =
-    "Not supported in this browser. Available in Brave, Chrome, and Edge.";
+  folderSupportNoteEl.textContent = getDirectoryExportUnavailableReason(false);
 }
 
 if (hasChromeApi && chrome.runtime?.getManifest) {

@@ -67,7 +67,7 @@
                 <input type="radio" name="delivery" value="folder" />
                 <span class="radio-copy">
                   <strong>Save to a folder</strong>
-                  <span id="folder-support-note">Updates a folder on your computer directly without unzipping (Brave, Chrome, and Edge).</span>
+                  <span id="folder-support-note">Updates a folder on your computer directly without unzipping (Chrome, Edge, and Brave with File System Access enabled).</span>
                 </span>
               </label>
               <label class="radio-row">
@@ -190,7 +190,7 @@
 
             <details class="faq-item">
               <summary>What is the difference between "Download as ZIP" and "Save to a folder"?</summary>
-              <p><strong>Download as ZIP</strong> creates a single <code>.zip</code> file in your Downloads folder and works in every browser. <strong>Save to a folder</strong> (available in Brave, Chrome, and Edge) writes files straight into a folder you choose and skips unchanged items on future runs.</p>
+              <p><strong>Download as ZIP</strong> creates a single <code>.zip</code> file in your Downloads folder and works in every browser. <strong>Save to a folder</strong> writes files straight into a folder you choose and skips unchanged items on future runs. It works out of the box in Chrome and Edge; in Brave, enable <code>brave://flags/#file-system-access-api</code> and relaunch Brave once.</p>
             </details>
 
             <details class="faq-item">
