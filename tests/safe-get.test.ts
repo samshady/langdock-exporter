@@ -51,6 +51,36 @@ describe("safe-get read-only guard", () => {
     );
   });
 
+  it("allows attachment proxy downloads even when user filenames contain action words", () => {
+    const filenames = [
+      "store-in-archive-html-2026-06-03.png",
+      "delete-checklist-final.pdf",
+      "create-update-publish-notes.docx",
+      "upload-import-template.xlsx",
+    ];
+    for (const name of filenames) {
+      const url = assertSafeReadOnlyRequest(
+        `/api/storage/attachment/att-123/${encodeURIComponent(name)}?proxy=true`,
+      );
+      expect(url.origin).toBe("https://app.langdock.com");
+    }
+  });
+
+  it("blocks non-allowlisted storage routes and traversal segments", () => {
+    const blocked = [
+      "/api/storage/upload",
+      "/api/storage/delete/att-123",
+      "/api/storage/presign",
+      "/api/storage/attachment/att-123",
+      "/api/storage/attachment/att-123/a/b.png",
+      "/api/storage/attachment/%2e%2e/secret.png",
+      "/api/storage/attachment/att%2Fdelete/file.png",
+    ];
+    for (const path of blocked) {
+      expect(() => assertSafeReadOnlyRequest(path)).toThrow(ReadOnlyGuardError);
+    }
+  });
+
   it("blocks potentially mutating Langdock paths even under GET", () => {
     const dangerousPaths = [
       "/api/trpc/conversation.delete",

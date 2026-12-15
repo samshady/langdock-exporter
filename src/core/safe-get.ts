@@ -24,10 +24,43 @@ export const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
   "https://langdockprodstg.blob.core.windows.net",
 ]);
 
-const ALLOWED_APP_PATH_PREFIXES: readonly string[] = [
-  "/api/trpc/",
-  "/api/storage/",
-];
+const READ_ONLY_ATTACHMENT_PATH = /^\/api\/storage\/attachment\/([^/]+)\/([^/]+)$/;
+const READ_ONLY_SKILL_DOWNLOAD_PATH = "/api/storage/download-skill";
+
+function isAllowedReadOnlyStoragePath(pathname: string): boolean {
+  if (pathname === READ_ONLY_SKILL_DOWNLOAD_PATH) {
+    return true;
+  }
+  const match = READ_ONLY_ATTACHMENT_PATH.exec(pathname);
+  if (!match) {
+    return false;
+  }
+  const [, idSeg, fileSeg] = match;
+  if (!idSeg || !fileSeg) {
+    return false;
+  }
+  let decodedId: string;
+  let decodedFile: string;
+  try {
+    decodedId = decodeURIComponent(idSeg);
+    decodedFile = decodeURIComponent(fileSeg);
+  } catch {
+    return false;
+  }
+  if (
+    !decodedId ||
+    decodedId === "." ||
+    decodedId === ".." ||
+    decodedId.includes("/") ||
+    decodedId.includes("\\") ||
+    !decodedFile ||
+    decodedFile === "." ||
+    decodedFile === ".."
+  ) {
+    return false;
+  }
+  return true;
+}
 
 const FORBIDDEN_PATH_TOKENS: readonly RegExp[] = [
   /\bdelete\b/i,
@@ -86,10 +119,11 @@ export function assertSafeReadOnlyRequest(
   }
 
   if (parsed.origin === "https://app.langdock.com") {
-    const allowedPrefix = ALLOWED_APP_PATH_PREFIXES.some((prefix) =>
-      parsed.pathname.startsWith(prefix),
-    );
-    if (!allowedPrefix) {
+    if (isAllowedReadOnlyStoragePath(parsed.pathname)) {
+      return parsed;
+    }
+
+    if (!parsed.pathname.startsWith("/api/trpc/")) {
       throw new ReadOnlyGuardError(
         `Blocked app.langdock.com path outside read-only allowlist: ${parsed.pathname}`,
       );
