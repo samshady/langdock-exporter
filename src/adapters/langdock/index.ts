@@ -134,15 +134,23 @@ interface ProjectSummary {
   chatsCount?: number;
 }
 
+interface ProjectAttachment {
+  id: string;
+  name: string;
+  mimeType?: string;
+  fileSize?: number;
+}
+
 interface ProjectDetail {
   id: string;
   name?: string;
   description?: string | null;
   instruction?: string | null;
+  Attachment?: ProjectAttachment[] | null;
   Folder?: {
     id?: string;
     name?: string;
-    Attachments?: Array<{ id: string; name: string; mimeType?: string; fileSize?: number }>;
+    Attachments?: ProjectAttachment[];
   } | null;
 }
 
@@ -493,7 +501,13 @@ class LangdockProjectsAdapter implements EntityAdapter {
     }
 
     const used = new Set<string>();
-    const attachments = detail?.Folder?.Attachments ?? [];
+    const seenAttIds = new Set<string>();
+    const attachments: ProjectAttachment[] = [];
+    for (const att of [...(detail?.Folder?.Attachments ?? []), ...(detail?.Attachment ?? [])]) {
+      if (!att?.id || !att?.name || seenAttIds.has(att.id)) continue;
+      seenAttIds.add(att.id);
+      attachments.push(att);
+    }
     for (const att of attachments) {
       const safeName = deduplicateFilename(att.name, used);
       const dl = await fetchStorageBinary(
@@ -506,16 +520,53 @@ class LangdockProjectsAdapter implements EntityAdapter {
       }
     }
 
-    const chatsRes = await trpcQuery<
-      Array<{ id: string; name?: string | null; createdAt?: string; updatedAt?: string }>
-    >(
-      this.queue,
-      "conversation.getConversationsWithPreviews",
-      { projectId: meta.id },
-      signal,
-    );
-    const chats = Array.isArray(chatsRes.data) ? chatsRes.data : [];
-    for (const c of chats) {
+    type ProjectChatItem = {
+      id: string;
+      name?: string | null;
+      createdAt?: string;
+      updatedAt?: string;
+    };
+    type ProjectChatsResponse =
+      | ProjectChatItem[]
+      | {
+          conversations?: ProjectChatItem[];
+          items?: ProjectChatItem[];
+          nextCursor?: string | number | null;
+          nextSkip?: number | null;
+        };
+
+    const projectChats: ProjectChatItem[] = [];
+    const seenChatIds = new Set<string>();
+    let chatCursor: string | number | undefined;
+    while (true) {
+      const chatsRes: { status: number; data: ProjectChatsResponse | null; raw: unknown } =
+        await trpcQuery<ProjectChatsResponse>(
+          this.queue,
+          "conversation.getConversationsWithPreviews",
+          chatCursor === undefined
+            ? { projectId: meta.id }
+            : { projectId: meta.id, cursor: chatCursor },
+          signal,
+        );
+      if (chatsRes.status !== 200 || !chatsRes.data) break;
+      const page: ProjectChatItem[] = Array.isArray(chatsRes.data)
+        ? chatsRes.data
+        : (chatsRes.data.conversations ?? chatsRes.data.items ?? []);
+      let added = 0;
+      for (const c of page) {
+        if (!c?.id || seenChatIds.has(c.id)) continue;
+        seenChatIds.add(c.id);
+        projectChats.push(c);
+        added += 1;
+      }
+      const next: string | number | undefined = !Array.isArray(chatsRes.data)
+        ? (chatsRes.data.nextCursor ?? chatsRes.data.nextSkip ?? undefined)
+        : undefined;
+      if (next === undefined || next === chatCursor || added === 0) break;
+      chatCursor = next;
+    }
+
+    for (const c of projectChats) {
       const chatFiles = await exportSingleConversation({
         queue: this.queue,
         baseDir: `${projDir}/chats`,
@@ -1035,18 +1086,31 @@ class LangdockPromptsAdapter implements EntityAdapter {
       });
     }
     if (options.includeMarkdown) {
-      for (const [group, rawItems] of Object.entries(res.data)) {
-        if (!Array.isArray(rawItems)) continue;
+      type PromptEntry = {
+        id?: string;
+        title?: string;
+        name?: string;
+        prompt?: string;
+        content?: string;
+        text?: string;
+      };
+      const usedFolders = new Set<string>();
+      for (const [groupKey, rawGroup] of Object.entries(res.data)) {
+        const groupObj =
+          rawGroup && typeof rawGroup === "object" && !Array.isArray(rawGroup)
+            ? (rawGroup as { name?: string; prompts?: unknown })
+            : null;
+        const rawItems = Array.isArray(rawGroup)
+          ? rawGroup
+          : Array.isArray(groupObj?.prompts)
+            ? groupObj.prompts
+            : [];
+        if (rawItems.length === 0) continue;
+
         const used = new Set<string>();
-        const groupDir = sanitizeFilename(group, 48);
-        for (const p of rawItems as Array<{
-          id?: string;
-          title?: string;
-          name?: string;
-          prompt?: string;
-          content?: string;
-          text?: string;
-        }>) {
+        const folderLabel = groupObj?.name?.trim() || groupKey;
+        const groupDir = deduplicateFilename(sanitizeFilename(folderLabel, 48), usedFolders);
+        for (const p of rawItems as PromptEntry[]) {
           const title = p.title || p.name || p.id || "prompt";
           const body = p.prompt || p.content || p.text || JSON.stringify(p, null, 2);
           const fileName = deduplicateFilename(`${sanitizeFilename(title, 60)}.md`, used);
