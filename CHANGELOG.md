@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.3.0 (2026-12-15)
+
+### Highlights
+- **Full-Fidelity Upgraded Adapters (Verified on `app.langdock.com` `v7.29.38`):**
+  - **Knowledge Bases:** Paginates `knowledgeFolder.searchAttachmentsOfKnowledgeFolders` and downloads all original uploaded files under `knowledge-bases/<kb>/files/*` alongside `kb.json` and `_files.json`.
+  - **Workflows:** Fetches complete node/edge graphs, version history, integrations, and `callInterface` via `workflows.getWorkflowCanvas` and generates readable Markdown step overviews (`workflows/<name>.md`).
+  - **Projects:** Merges both `Folder.Attachments` and direct `Attachment` files, unwraps `{ conversations, nextSkip }` from `conversation.getConversationsWithPreviews`, and paginates all project chats cleanly.
+  - **Prompt Library:** Unwraps folder-grouped prompt objects (`{ id, name, prompts }`) into clean `.md` files per folder alongside `prompts.raw.json`.
+- **Hardened Read-Only Storage Allowlist & Brave Folder UX:**
+  - Replaced broad `/api/storage/` prefix matching in `src/core/safe-get.ts` with exact read-only storage routes (`/api/storage/attachment/<id>/<filename>` with traversal checks + `/api/storage/download-skill`) so user filenames containing words like `archive` or `update` never false-trigger the read-only guard.
+  - Detects Brave (`navigator.brave`) and explains the `brave://flags/#file-system-access-api` flag for **Save to a folder** instead of showing a generic unsupported browser message.
+- **Release Packaging, Firefox Sidebar & Store Submission Kit:**
+  - Tightened manifest `description` to 127 characters (under the 132-character Chrome Web Store / Edge Add-ons limit), aligned version `0.3.0` across `package.json` and both manifests, and wired `browser.sidebarAction.open()` on toolbar click in Firefox so bulk exports persist in the sidebar.
+  - Added `npm run package` (`scripts/package.mjs`) + `SOURCE-BUILD.md` producing validated `chrome-edge.zip`, `firefox.zip`, and AMO `source.zip`.
+  - Added sanitized store listing copy, permission justifications, and 4 verified visual assets in `store/` plus 8 new adapter and folder-export unit tests (`31/31` passing).
+
 ## 0.2.0 (2026-12-15)
 
 ### Highlights

@@ -1,5 +1,13 @@
-// MV3 background service worker.
-// Opens the Side Panel automatically on toolbar click (Chrome/Brave/Edge) and routes fallback messages.
+// MV3 background service worker / Firefox event script.
+// Opens the persistent Side Panel (Chrome/Brave/Edge) or Sidebar (Firefox) on toolbar click.
+
+interface FirefoxSidebarGlobal {
+  browser?: {
+    sidebarAction?: {
+      open?: () => Promise<void>;
+    };
+  };
+}
 
 if (chrome.sidePanel?.setPanelBehavior) {
   void chrome.sidePanel
@@ -10,6 +18,11 @@ if (chrome.sidePanel?.setPanelBehavior) {
 chrome.action?.onClicked?.addListener(async (tab) => {
   if (chrome.sidePanel?.open && tab.windowId !== undefined) {
     await chrome.sidePanel.open({ windowId: tab.windowId });
+    return;
+  }
+  const firefoxSidebar = (globalThis as unknown as FirefoxSidebarGlobal).browser?.sidebarAction;
+  if (firefoxSidebar?.open) {
+    await firefoxSidebar.open();
   }
 });
 

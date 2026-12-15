@@ -40,8 +40,9 @@ This extension fills that gap cleanly:
 ```bash
 npm install
 npm run typecheck      # Strict TypeScript check (0 errors)
-npm test               # 21 Vitest unit tests (safety guard, queue, ZIP spill, normalizer)
+npm test               # 31 Vitest unit tests (safety guard, queue, ZIP spill, adapters, folder export)
 npm run build          # Builds unminified dist/chrome-edge and dist/firefox
+npm run package        # Validates manifests and writes store-ready ZIPs + AMO source.zip into dist/packages/
 ```
 
 ### Load in Your Browser
@@ -62,6 +63,8 @@ npm run build          # Builds unminified dist/chrome-edge and dist/firefox
 - [DESIGN.md](DESIGN.md) - Art direction, Light/Dark tokens, typography scale, motion & accessibility contract
 - [CHANGELOG.md](CHANGELOG.md) - Release history
 - [PRIVACY.md](PRIVACY.md) - Zero-collection local-only privacy policy
+- [SOURCE-BUILD.md](SOURCE-BUILD.md) - Reproducible build instructions for store and IT reviewers
+- [store/STORE-LISTING.md](store/STORE-LISTING.md) - Ready-to-paste Edge Add-ons, Chrome Web Store, and Firefox AMO metadata, permission justifications, and sanitized visual assets (`store/assets/`)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture, streaming Port protocol, and safety invariants
 - [docs/PHASE-0-VERIFIED-SCHEMAS.md](docs/PHASE-0-VERIFIED-SCHEMAS.md) - Live-verified read-only tRPC and storage endpoints (`v7.29.36`)
 - [docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md](docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md) - How to re-verify endpoints if a future Langdock release changes schemas

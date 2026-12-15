@@ -1,6 +1,6 @@
 {
   "name": "langdock-exporter",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "Local-first, strictly read-only MV3 browser extension for exporting your authorized data from Langdock.",
@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build": "node scripts/build.mjs"
+    "build": "node scripts/build.mjs",
+    "package": "node scripts/package.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.2"
