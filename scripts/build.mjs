@@ -48,9 +48,10 @@ for (const item of entries) {
   });
 }
 
-// Copy static Side Panel HTML and CSS into staging.
+// Copy static Side Panel HTML, CSS, and extension icons into staging.
 cpSync(resolve(root, "src/sidepanel/index.html"), resolve(stageDir, "sidepanel.html"));
 cpSync(resolve(root, "src/sidepanel/sidepanel.css"), resolve(stageDir, "sidepanel.css"));
+cpSync(resolve(root, "manifests/icons"), resolve(stageDir, "icons"), { recursive: true });
 
 for (const target of targets) {
   const outDir = resolve(root, "dist", target.name);

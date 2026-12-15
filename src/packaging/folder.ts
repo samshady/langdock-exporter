@@ -3,7 +3,23 @@ import type { ExportFileEntry, SyncIndex } from "../core/types.js";
 const SYNC_INDEX_FILENAME = ".langdock-export-index.json";
 
 export interface DirectoryPickerWindow {
-  showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<FileSystemDirectoryHandle>;
+  showDirectoryPicker?: (options?: {
+    id?: string;
+    mode?: "read" | "readwrite";
+  }) => Promise<FileSystemDirectoryHandle>;
+}
+
+const FATAL_FS_ERROR_NAMES = new Set([
+  "NotAllowedError",
+  "SecurityError",
+  "AbortError",
+  "QuotaExceededError",
+]);
+
+export function isFatalFileSystemError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = (err as { name?: string }).name;
+  return typeof name === "string" && FATAL_FS_ERROR_NAMES.has(name);
 }
 
 export function supportsDirectoryExport(): boolean {
@@ -15,10 +31,10 @@ export async function pickExportDirectory(): Promise<FileSystemDirectoryHandle> 
   const win = globalThis as unknown as DirectoryPickerWindow;
   if (!win.showDirectoryPicker) {
     throw new Error(
-      "Direct folder export is not supported in this browser. Use ZIP export instead.",
+      "Direct folder export is not supported in this browser. Use Streaming ZIP export instead.",
     );
   }
-  return win.showDirectoryPicker({ mode: "readwrite" });
+  return win.showDirectoryPicker({ id: "langdock-exporter", mode: "readwrite" });
 }
 
 export async function writeEntryToDirectory(
@@ -52,8 +68,11 @@ export async function writeEntryToDirectory(
       copy.set(entry.content);
       await writable.write(copy);
     }
-  } finally {
     await writable.close();
+  } catch (err) {
+    // Atomic rollback: never leave a truncated file overwriting an existing good export.
+    await writable.abort().catch(() => {});
+    throw err;
   }
 }
 

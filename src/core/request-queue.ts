@@ -1,8 +1,9 @@
-// Polite sequential request queue designed to coexist safely with Cloudflare WAF.
+// Polite sequential request queue hardened with patterns from pionxzh/chatgpt-exporter:
 // - Concurrency = 1 with configurable base delay + random jitter
-// - Global pause on HTTP 429 / 503 honoring Retry-After (seconds or RFC 7231 HTTP-date)
-// - Capped exponential backoff when Retry-After is absent (never aborts long batches)
-// - AbortSignal cancellation through both fetch() and sleep timers
+// - Global pause on HTTP 429 / 503 honouring Retry-After (seconds or RFC 7231 HTTP-date)
+// - Never aborts a long batch solely because of 429 rate limits (caps backoff at 5m)
+// - Separate transient retry budget (default 4) for network / 5xx errors
+// - Stale-run cancellation guard (`runId`) + AbortSignal through fetch() and sleep timers
 
 export interface RequestQueueOptions {
   minDelayMs?: number;
@@ -10,6 +11,7 @@ export interface RequestQueueOptions {
   initialBackoffMs?: number;
   maxBackoffMs?: number;
   maxRetriesPerItem?: number;
+  maxTransientRetries?: number;
   sleepFn?: (ms: number, signal?: AbortSignal) => Promise<void>;
   nowFn?: () => number;
   randomFn?: () => number;
@@ -60,16 +62,27 @@ export class RateLimitRetryError extends Error {
   }
 }
 
+export class TransientNetworkError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "TransientNetworkError";
+  }
+}
+
 export class RequestQueue {
   private readonly minDelayMs: number;
   private readonly maxDelayMs: number;
   private readonly initialBackoffMs: number;
   private readonly maxBackoffMs: number;
   private readonly maxRetriesPerItem: number;
+  private readonly maxTransientRetries: number;
   private readonly sleepFn: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly nowFn: () => number;
   private readonly randomFn: () => number;
-  private readonly onRateLimitPause?: (
+  private onRateLimitPause?: (
     waitMs: number,
     status: number,
     attempt: number,
@@ -78,30 +91,52 @@ export class RequestQueue {
   private chain: Promise<unknown> = Promise.resolve();
   private hasRunOnce = false;
   private consecutiveRateLimits = 0;
+  private runId = 0;
 
   constructor(options: RequestQueueOptions = {}) {
-    this.minDelayMs = options.minDelayMs ?? 600;
-    this.maxDelayMs = options.maxDelayMs ?? 1200;
-    this.initialBackoffMs = options.initialBackoffMs ?? 15_000;
-    this.maxBackoffMs = options.maxBackoffMs ?? 120_000;
-    this.maxRetriesPerItem = options.maxRetriesPerItem ?? 6;
+    this.minDelayMs = options.minDelayMs ?? 450;
+    this.maxDelayMs = options.maxDelayMs ?? 950;
+    this.initialBackoffMs = options.initialBackoffMs ?? 30_000;
+    this.maxBackoffMs = options.maxBackoffMs ?? 300_000;
+    this.maxRetriesPerItem = options.maxRetriesPerItem ?? Number.POSITIVE_INFINITY;
+    this.maxTransientRetries = options.maxTransientRetries ?? 3;
     this.sleepFn = options.sleepFn ?? abortableSleep;
     this.nowFn = options.nowFn ?? Date.now;
     this.randomFn = options.randomFn ?? Math.random;
     this.onRateLimitPause = options.onRateLimitPause;
   }
 
+  setRateLimitHandler(
+    handler?: (waitMs: number, status: number, attempt: number) => void,
+  ): void {
+    this.onRateLimitPause = handler;
+  }
+
+  // Invalidates any queued/sleeping tasks from an earlier run.
+  cancelAll(): void {
+    this.runId += 1;
+    this.consecutiveRateLimits = 0;
+  }
+
   enqueue<T>(
     task: (signal?: AbortSignal) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T> {
-    const next = this.chain.then(() => this.executeWithBackoff(task, signal));
-    // Keep the internal chain alive even if one item rejects.
+    const capturedRunId = this.runId;
+    const next = this.chain.then(() =>
+      this.executeWithBackoff(task, capturedRunId, signal),
+    );
     this.chain = next.then(
       () => undefined,
       () => undefined,
     );
     return next;
+  }
+
+  private assertActive(capturedRunId: number, signal?: AbortSignal): void {
+    if (signal?.aborted || capturedRunId !== this.runId) {
+      throw new DOMException("Aborted", "AbortError");
+    }
   }
 
   private nextJitterDelayMs(): number {
@@ -112,41 +147,59 @@ export class RequestQueue {
 
   private async executeWithBackoff<T>(
     task: (signal?: AbortSignal) => Promise<T>,
+    capturedRunId: number,
     signal?: AbortSignal,
   ): Promise<T> {
-    if (signal?.aborted) {
-      throw new DOMException("Aborted", "AbortError");
-    }
+    this.assertActive(capturedRunId, signal);
 
     if (this.hasRunOnce) {
       await this.sleepFn(this.nextJitterDelayMs(), signal);
+      this.assertActive(capturedRunId, signal);
     }
     this.hasRunOnce = true;
 
-    let attempt = 0;
+    let rateLimitAttempts = 0;
+    let transientAttempts = 0;
+
     while (true) {
-      if (signal?.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
+      this.assertActive(capturedRunId, signal);
       try {
         const result = await task(signal);
         this.consecutiveRateLimits = 0;
         return result;
       } catch (err) {
-        if (err instanceof RateLimitRetryError && attempt < this.maxRetriesPerItem) {
-          attempt += 1;
+        this.assertActive(capturedRunId, signal);
+
+        if (
+          err instanceof RateLimitRetryError &&
+          rateLimitAttempts < this.maxRetriesPerItem
+        ) {
+          rateLimitAttempts += 1;
           this.consecutiveRateLimits += 1;
           const serverWait = parseRetryAfterMs(err.retryAfterHeader, this.nowFn());
           const localBackoff = Math.min(
             this.maxBackoffMs,
             this.initialBackoffMs * 2 ** (this.consecutiveRateLimits - 1),
           );
-          // Server Retry-After always wins over local caps.
-          const waitMs = serverWait !== null ? serverWait : localBackoff;
-          this.onRateLimitPause?.(waitMs, err.status, attempt);
+          const waitMs =
+            serverWait !== null ? Math.max(serverWait, 1000) : localBackoff;
+          this.onRateLimitPause?.(waitMs, err.status, rateLimitAttempts);
           await this.sleepFn(waitMs, signal);
+          this.assertActive(capturedRunId, signal);
           continue;
         }
+
+        if (
+          err instanceof TransientNetworkError &&
+          transientAttempts < this.maxTransientRetries
+        ) {
+          transientAttempts += 1;
+          const retryDelay = Math.min(8000, 1000 * 2 ** (transientAttempts - 1));
+          await this.sleepFn(retryDelay, signal);
+          this.assertActive(capturedRunId, signal);
+          continue;
+        }
+
         throw err;
       }
     }

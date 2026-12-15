@@ -70,6 +70,7 @@ export interface ExportFileEntry {
 export interface EntityItemMeta {
   id: string;
   title: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -89,6 +90,7 @@ export interface ExportOptions {
   includeMarkdown: boolean;
   maxItemsPerModule?: number;
   currentEntityId?: string;
+  sinceIso?: string;
 }
 
 export interface ExportErrorRecord {
@@ -112,17 +114,20 @@ export interface ExportReport {
   finishedAt: string;
   dryRun: boolean;
   cancelled: boolean;
+  abortedByFatalError?: string;
   appRelease?: string;
   modules: ExportModuleSummary[];
   errors: ExportErrorRecord[];
 }
 
 export interface ExportProgress {
-  phase: "preflight" | "listing" | "exporting" | "packaging" | "done" | "cancelled";
+  phase: "preflight" | "listing" | "exporting" | "rate_limited" | "packaging" | "done" | "cancelled";
   moduleId?: EntityModuleId;
   completed: number;
   total: number;
   message: string;
+  rateLimitWaitMs?: number;
+  etaSeconds?: number;
 }
 
 export interface EntityAdapter {

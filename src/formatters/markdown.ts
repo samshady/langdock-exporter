@@ -1,17 +1,39 @@
 import type { CanonicalConversation, CanonicalPart } from "../core/types.js";
 
-export function sanitizeFilename(name: string, maxLength: number = 80): string {
+const UTF8_ENCODER = new TextEncoder();
+
+// Cross-OS and Chromium File System Access API safe filename sanitizer (preserving German umlauts & Unicode).
+// Enforces both UTF-16 code-unit limit (<=150) and UTF-8 byte limit (<=240) without splitting code points.
+export function sanitizeFilename(
+  name: string,
+  maxLength: number = 80,
+  maxBytes: number = 220,
+): string {
   const cleaned = name
-    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, "-")
+    // Strip illegal OS chars, tilde (rejected by Chromium FS Access API), and invisible/control Unicode.
+    .replace(/[<>:"/\\|?*~\u0000-\u001F\u007F]/g, "-")
+    .replace(/\p{Cf}/gu, "")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^\.+|\.+$/g, "");
+
   const fallback = cleaned.length > 0 ? cleaned : "untitled";
-  return fallback.slice(0, maxLength).trim();
+  let out = "";
+  let byteCount = 0;
+
+  for (const ch of fallback) {
+    if (out.length + ch.length > maxLength) break;
+    const chBytes = UTF8_ENCODER.encode(ch).length;
+    if (byteCount + chBytes > maxBytes) break;
+    out += ch;
+    byteCount += chBytes;
+  }
+
+  return out.trim() || "untitled";
 }
 
 export function deduplicateFilename(filename: string, used: Set<string>): string {
-  const safe = sanitizeFilename(filename, 120);
+  const safe = sanitizeFilename(filename, 140, 220);
   if (!used.has(safe.toLowerCase())) {
     used.add(safe.toLowerCase());
     return safe;
@@ -28,6 +50,31 @@ export function deduplicateFilename(filename: string, used: Set<string>): string
     }
     n += 1;
   }
+}
+
+// Encodes relative file paths for Markdown links, escaping "(" and ")" so names like
+// "Workshop_Notizen (2).md" never break Markdown link syntax (pattern from chatgpt-exporter).
+export function toMarkdownHref(relativePath: string): string {
+  return relativePath
+    .split("/")
+    .map((seg) =>
+      seg === "." || seg === ".."
+        ? seg
+        : encodeURIComponent(seg)
+            .replace(/\(/g, "%28")
+            .replace(/\)/g, "%29"),
+    )
+    .join("/");
+}
+
+// Dynamic code fence length (max(3, longestBacktickRun + 1)) so nested ``` blocks never break Markdown.
+export function wrapCodeFence(content: string, lang: string = ""): string {
+  let maxRun = 0;
+  for (const m of content.matchAll(/`+/g)) {
+    if (m[0].length > maxRun) maxRun = m[0].length;
+  }
+  const fence = "`".repeat(Math.max(3, maxRun + 1));
+  return `${fence}${lang}\n${content}\n${fence}`;
 }
 
 function yamlScalar(value: string): string {
@@ -52,9 +99,7 @@ function renderPart(part: CanonicalPart): string {
         "<details>",
         `<summary>Tool call: ${part.name ?? "tool"}</summary>`,
         "",
-        "```json",
-        JSON.stringify(part.raw ?? part.text ?? {}, null, 2),
-        "```",
+        wrapCodeFence(JSON.stringify(part.raw ?? part.text ?? {}, null, 2), "json"),
         "",
         "</details>",
       ].join("\n");
@@ -63,23 +108,23 @@ function renderPart(part: CanonicalPart): string {
         "<details>",
         `<summary>Tool result: ${part.name ?? "tool"}</summary>`,
         "",
-        "```json",
-        JSON.stringify(part.raw ?? part.text ?? {}, null, 2),
-        "```",
+        wrapCodeFence(JSON.stringify(part.raw ?? part.text ?? {}, null, 2), "json"),
         "",
         "</details>",
       ].join("\n");
     case "artifact":
       return [
         `> **Artifact:** ${part.name ?? part.filename ?? "Document"}`,
-        part.relativePath ? `> File: [${part.filename ?? part.name ?? "open"}](${part.relativePath})` : "",
+        part.relativePath
+          ? `> File: [${part.filename ?? part.name ?? "open"}](${toMarkdownHref(part.relativePath)})`
+          : "",
         part.text ? `\n${part.text}` : "",
       ]
         .filter(Boolean)
         .join("\n");
     case "attachment": {
       const label = part.filename ?? part.name ?? "attachment";
-      const target = part.relativePath ?? label;
+      const target = toMarkdownHref(part.relativePath ?? label);
       return `Attachment: [${label}](${target})`;
     }
     default:
@@ -87,9 +132,7 @@ function renderPart(part: CanonicalPart): string {
         "<details>",
         "<summary>Unrecognized block (preserved as raw JSON)</summary>",
         "",
-        "```json",
-        JSON.stringify(part.raw ?? part, null, 2),
-        "```",
+        wrapCodeFence(JSON.stringify(part.raw ?? part, null, 2), "json"),
         "",
         "</details>",
       ].join("\n");

@@ -9,22 +9,63 @@
   <body>
     <main class="panel">
       <header class="header">
-        <h1>Data Exporter for Langdock</h1>
+        <div class="header-top">
+          <h1>Data Exporter for Langdock</h1>
+          <span class="badge badge-safe">GET-Only</span>
+        </div>
         <p class="subtitle">
-          100% local, strictly read-only (<code>GET</code>-only). Independent tool, not affiliated with Langdock GmbH.
+          100% local, strictly read-only. Independent open-source tool, not affiliated with Langdock GmbH.
         </p>
       </header>
 
+      <!-- Current Page 1-Click Card -->
+      <section class="card" id="current-page-card">
+        <div class="section-row">
+          <h2>Current Page Quick Export</h2>
+          <button id="btn-refresh-ctx" type="button" class="btn-link">Refresh</button>
+        </div>
+        <p id="current-page-label" class="muted-text">
+          Checking active Langdock tab...
+        </p>
+        <div class="actions">
+          <button id="btn-export-current-zip" type="button" class="btn btn-primary" disabled>
+            Export This Item (ZIP)
+          </button>
+          <button id="btn-export-current-folder" type="button" class="btn btn-secondary" disabled>
+            Save to Folder
+          </button>
+        </div>
+      </section>
+
+      <!-- Bulk Export Options -->
       <section class="card">
         <div class="section-row">
-          <h2>Safety & Scope Controls</h2>
-          <span class="badge badge-safe">Read-Only Guard Active</span>
+          <h2>Bulk Export Controls</h2>
+          <span id="sync-count-badge" class="badge badge-neutral">0 synced</span>
         </div>
 
-        <label class="toggle-row">
-          <input type="checkbox" id="opt-dry-run" checked />
-          <span><strong>Dry-run preview</strong> (list metadata only, no downloads)</span>
-        </label>
+        <div class="field-row">
+          <label for="opt-delivery">Output target:</label>
+          <select id="opt-delivery">
+            <option value="zip">Streaming ZIP (32 MB Blob spill)</option>
+            <option value="folder">Direct Save to Folder (Vault sync)</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <label for="opt-date-range">Date range:</label>
+          <select id="opt-date-range">
+            <option value="all">All time</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <label for="opt-max-items">Max items per module (0 = all):</label>
+          <input type="number" id="opt-max-items" min="0" max="10000" value="0" />
+        </div>
 
         <label class="toggle-row">
           <input type="checkbox" id="opt-incremental" checked />
@@ -36,32 +77,69 @@
           <span><strong>Include lossless raw JSON</strong> alongside Markdown</span>
         </label>
 
-        <div class="field-row">
-          <label for="opt-max-items">Safe item cap per module (0 = unlimited):</label>
-          <input type="number" id="opt-max-items" min="0" max="10000" value="1" />
+        <label class="toggle-row">
+          <input type="checkbox" id="opt-dry-run" />
+          <span><strong>Dry-run preview</strong> (list counts only, no downloads)</span>
+        </label>
+
+        <div class="inline-links">
+          <button id="btn-clear-sync" type="button" class="btn-link">Reset sync history</button>
         </div>
       </section>
 
+      <!-- Modules Checklist -->
       <section class="card">
-        <h2>Data Modules</h2>
+        <div class="section-row">
+          <h2>Data Modules</h2>
+          <div class="inline-links">
+            <button id="btn-select-tier1" type="button" class="btn-link">Core</button>
+            <button id="btn-select-all" type="button" class="btn-link">All</button>
+            <button id="btn-select-none" type="button" class="btn-link">None</button>
+          </div>
+        </div>
         <div id="module-list" class="module-list"></div>
       </section>
 
+      <!-- Action Buttons -->
       <section class="actions">
         <button id="btn-preflight" type="button" class="btn btn-secondary">
-          Test Connection (Preflight)
+          Test Connection
         </button>
         <button id="btn-export" type="button" class="btn btn-primary">
-          Run Export
+          Run Bulk Export
         </button>
         <button id="btn-cancel" type="button" class="btn btn-danger" disabled>
           Cancel
         </button>
       </section>
 
-      <section class="card">
-        <h2>Status & Report</h2>
-        <pre id="status-output" class="status-output">Open https://app.langdock.com and run "Test Connection (Preflight)".</pre>
+      <!-- Live Progress & Summary -->
+      <section class="card" id="status-card">
+        <div class="section-row">
+          <h2>Progress & Summary</h2>
+          <span id="eta-label" class="muted-text"></span>
+        </div>
+
+        <div class="progress-track" id="progress-track" hidden>
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+
+        <p id="status-headline" class="status-headline">
+          Open https://app.langdock.com to export.
+        </p>
+
+        <div id="summary-grid" class="summary-grid" hidden></div>
+
+        <div id="error-actions" class="actions" hidden>
+          <button id="btn-download-errors" type="button" class="btn btn-secondary">
+            Download Error Report (JSON)
+          </button>
+        </div>
+
+        <details id="details-raw" class="raw-details">
+          <summary>Technical details</summary>
+          <pre id="status-output" class="status-output"></pre>
+        </details>
       </section>
     </main>
     <script type="module" src="sidepanel.js"></script>

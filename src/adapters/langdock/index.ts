@@ -59,41 +59,41 @@ export const LANGDOCK_MODULES: readonly LangdockModuleDescriptor[] = [
     notes: "Mirrors Library folders and downloads original files via same-origin proxy.",
   },
   {
-    id: "knowledge",
-    label: "Knowledge Bases (Metadata)",
-    tier: 2,
-    notes: "Exports user-accessible Knowledge Base definitions.",
-  },
-  {
     id: "agents",
-    label: "Agents / Assistants",
+    label: "Agents (Instructions & Config)",
     tier: 2,
-    notes: "Exports user-accessible agents and instructions.",
+    notes: "Exports user-accessible agents with readable instructions.md and raw JSON.",
   },
   {
     id: "workflows",
-    label: "Workflows",
+    label: "Workflows (Full Graphs)",
     tier: 2,
-    notes: "Exports draft and shared workflow definitions.",
+    notes: "Exports draft and shared workflows with full published/draft node graphs.",
   },
   {
     id: "prompts",
-    label: "Prompt Library",
+    label: "Prompt Library (Markdown & JSON)",
     tier: 2,
-    notes: "Exports private, workspace, and folder-grouped prompts.",
+    notes: "Exports private, workspace, and folder-grouped prompts as Markdown and JSON.",
+  },
+  {
+    id: "knowledge",
+    label: "Knowledge Bases (Details & Metadata)",
+    tier: 2,
+    notes: "Exports user-accessible Knowledge Base definitions and size/file counts.",
   },
   {
     id: "automations",
     label: "Scheduled Tasks",
     tier: 2,
-    notes: "Exports personal scheduled prompts.",
+    notes: "Exports personal scheduled prompts as Markdown and JSON.",
   },
   {
     id: "meetings",
     label: "Meetings (Notes & Transcripts)",
     tier: 3,
     featureFlagged: true,
-    notes: "Optional: auto-skipped if Meetings is disabled in your workspace.",
+    notes: "Optional: exports enhanced notes and speaker-labeled transcripts when enabled.",
   },
   {
     id: "apps",
@@ -167,6 +167,45 @@ interface SkillSummary {
   updatedAt?: string;
 }
 
+interface KnowledgeFolderSummary {
+  id: string;
+  name?: string;
+  description?: string | null;
+  updatedAt?: string;
+  attachmentCount?: number;
+}
+
+interface AssistantSummary {
+  id: string;
+  name?: string;
+  description?: string | null;
+  instruction?: string | null;
+  updatedAt?: string;
+}
+
+interface WorkflowSummary {
+  id: string;
+  name?: string;
+  updatedAt?: string;
+}
+
+interface MeetingSummary {
+  id: string;
+  title?: string;
+  startedAt?: string;
+  updatedAt?: string;
+}
+
+interface MeetingTranscript {
+  segments?: Array<{
+    speaker?: string;
+    speakerId?: string;
+    text?: string;
+    startTime?: number;
+  }>;
+  speakerNames?: Record<string, string>;
+}
+
 async function getProductAccessSet(
   queue: RequestQueue,
   signal?: AbortSignal,
@@ -210,8 +249,16 @@ async function exportSingleConversation(params: {
     signal,
   );
 
-  const datePrefix = (meta.updatedAt || meta.createdAt || new Date().toISOString()).slice(0, 10);
-  const folderName = `${datePrefix}_${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
+  const resolvedTitle =
+    detailRes.data?.name || (meta.title !== meta.id ? meta.title : "Untitled Chat");
+  const datePrefix = (
+    detailRes.data?.updatedAt ||
+    meta.updatedAt ||
+    detailRes.data?.createdAt ||
+    meta.createdAt ||
+    new Date().toISOString()
+  ).slice(0, 10);
+  const folderName = `${datePrefix}_${sanitizeFilename(resolvedTitle, 60)}_${meta.id.slice(0, 8)}`;
   const folder = `${baseDir}/${folderName}`;
 
   const usedAssetNames = new Set<string>();
@@ -260,7 +307,7 @@ async function exportSingleConversation(params: {
   };
 
   const canonical = normalizeLangdockConversation({
-    meta,
+    meta: { ...meta, title: resolvedTitle },
     detail: detailRes.data,
     messages: Array.isArray(msgsRes.data) ? msgsRes.data : [],
     attachmentMap,
@@ -341,6 +388,7 @@ class LangdockChatsAdapter implements EntityAdapter {
           items.push({
             id: c.id,
             title: c.name || "Untitled Chat",
+            createdAt: c.createdAt,
             updatedAt: c.updatedAt ?? c.createdAt,
           });
           added += 1;
@@ -428,7 +476,8 @@ class LangdockProjectsAdapter implements EntityAdapter {
       signal,
     );
     const detail = projRes.data;
-    const projDir = `projects/${sanitizeFilename(detail?.name || meta.title, 60)}_${meta.id.slice(0, 8)}`;
+    const title = detail?.name || (meta.title !== meta.id ? meta.title : "Untitled Project");
+    const projDir = `projects/${sanitizeFilename(title, 60)}_${meta.id.slice(0, 8)}`;
 
     if (options.includeRawJson && detail) {
       files.push({
@@ -439,7 +488,7 @@ class LangdockProjectsAdapter implements EntityAdapter {
     if (options.includeMarkdown && detail?.instruction) {
       files.push({
         path: `${projDir}/instructions.md`,
-        content: `# ${detail.name || meta.title}\n\n${detail.instruction}\n`,
+        content: `# ${title}\n\n${detail.instruction}\n`,
       });
     }
 
@@ -476,7 +525,7 @@ class LangdockProjectsAdapter implements EntityAdapter {
           createdAt: c.createdAt,
           updatedAt: c.updatedAt,
           projectId: meta.id,
-          projectName: detail?.name || meta.title,
+          projectName: title,
         },
         options,
         signal,
@@ -566,7 +615,7 @@ class LangdockSkillsAdapter implements EntityAdapter {
   ): Promise<ExportFileEntry[]> {
     const dl = await fetchStorageBinary(this.queue, buildSkillZipPath(meta.id), signal);
     if (!dl.bytes) {
-      throw new Error(`Skill ZIP download failed (HTTP ${dl.status})`);
+      throw new Error(`Skill ZIP download failed (${dl.skippedReason ?? `HTTP ${dl.status}`})`);
     }
     const name = `${sanitizeFilename(meta.title, 64)}_${meta.id.slice(0, 8)}.zip`;
     return [{ path: `skills/${name}`, content: dl.bytes }];
@@ -639,6 +688,529 @@ class LangdockLibraryAdapter implements EntityAdapter {
         files.push({ path: `${dir}/${safeName}`, content: dl.bytes });
       }
     }
+    return files;
+  }
+}
+
+class LangdockKnowledgeAdapter implements EntityAdapter {
+  readonly id: EntityModuleId = "knowledge";
+  readonly label = "Knowledge Bases (Details & Metadata)";
+  readonly tier = 2 as const;
+
+  constructor(private readonly queue: RequestQueue) {}
+
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    const res = await trpcQuery<KnowledgeFolderSummary[]>(
+      this.queue,
+      "knowledgeFolder.getKnowledgeFolders",
+      undefined,
+      signal,
+    );
+    if (res.status === 200 && Array.isArray(res.data)) {
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "available",
+        detail: `OK (${res.data.length} knowledge bases).`,
+        httpStatus: 200,
+      };
+    }
+    return {
+      moduleId: this.id,
+      label: this.label,
+      status: "unavailable",
+      detail: `HTTP ${res.status}`,
+      httpStatus: res.status,
+    };
+  }
+
+  async list(signal?: AbortSignal): Promise<EntityItemMeta[]> {
+    const res = await trpcQuery<KnowledgeFolderSummary[]>(
+      this.queue,
+      "knowledgeFolder.getKnowledgeFolders",
+      undefined,
+      signal,
+    );
+    if (res.status !== 200 || !Array.isArray(res.data)) return [];
+    return res.data.map((k) => ({
+      id: k.id,
+      title: k.name || "Untitled Knowledge Base",
+      updatedAt: k.updatedAt,
+    }));
+  }
+
+  async exportItem(
+    meta: EntityItemMeta,
+    _options: ExportOptions,
+    signal?: AbortSignal,
+  ): Promise<ExportFileEntry[]> {
+    const detail = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "knowledgeFolder.getKnowledgeFolder",
+      { knowledgeFolderId: meta.id },
+      signal,
+    );
+    const slug = `${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
+    return [
+      {
+        path: `knowledge-bases/${slug}/kb.json`,
+        content: JSON.stringify(detail.data ?? meta, null, 2) + "\n",
+      },
+    ];
+  }
+}
+
+class LangdockAgentsAdapter implements EntityAdapter {
+  readonly id: EntityModuleId = "agents";
+  readonly label = "Agents (Instructions & Config)";
+  readonly tier = 2 as const;
+  private cachedAgents = new Map<string, AssistantSummary>();
+
+  constructor(private readonly queue: RequestQueue) {}
+
+  private searchInput(limit: number, cursor?: string): Record<string, unknown> {
+    // Optional filter fields must be omitted (not null) to pass Langdock's Zod schema.
+    return {
+      limit,
+      query: "",
+      includeUnnamedAgents: false,
+      orderBy: { uniqueUsers: "desc" },
+      includeTemplates: false,
+      direction: "forward",
+      ...(cursor ? { cursor } : {}),
+    };
+  }
+
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    const res = await trpcQuery<unknown>(
+      this.queue,
+      "assistants.searchAssistantsForUser",
+      this.searchInput(1),
+      signal,
+    );
+    if (res.status === 200) {
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "available",
+        detail: "OK (user-accessible agents reachable).",
+        httpStatus: 200,
+      };
+    }
+    return {
+      moduleId: this.id,
+      label: this.label,
+      status: "unavailable",
+      detail: `HTTP ${res.status}`,
+      httpStatus: res.status,
+    };
+  }
+
+  async list(signal?: AbortSignal, limitHint?: number): Promise<EntityItemMeta[]> {
+    this.cachedAgents.clear();
+    const items: EntityItemMeta[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+
+    while (true) {
+      if (limitHint && items.length >= limitHint) break;
+      const res: {
+        status: number;
+        data: { items?: AssistantSummary[]; assistants?: AssistantSummary[]; nextCursor?: string | null } | AssistantSummary[] | null;
+        raw: unknown;
+      } = await trpcQuery(
+        this.queue,
+        "assistants.searchAssistantsForUser",
+        this.searchInput(64, cursor),
+        signal,
+      );
+      if (res.status !== 200 || !res.data) break;
+      const page: AssistantSummary[] = Array.isArray(res.data)
+        ? res.data
+        : (res.data.items ?? res.data.assistants ?? []);
+      let added = 0;
+      for (const a of page) {
+        if (!a?.id || seen.has(a.id)) continue;
+        seen.add(a.id);
+        this.cachedAgents.set(a.id, a);
+        items.push({
+          id: a.id,
+          title: a.name || "Untitled Agent",
+          updatedAt: a.updatedAt,
+        });
+        added += 1;
+        if (limitHint && items.length >= limitHint) break;
+      }
+      const next: string | undefined = !Array.isArray(res.data)
+        ? (res.data.nextCursor ?? undefined)
+        : undefined;
+      if (!next || next === cursor || added === 0) break;
+      cursor = next;
+    }
+
+    return items;
+  }
+
+  async exportItem(
+    meta: EntityItemMeta,
+    options: ExportOptions,
+    signal?: AbortSignal,
+  ): Promise<ExportFileEntry[]> {
+    const files: ExportFileEntry[] = [];
+    const cached = this.cachedAgents.get(meta.id);
+    const detailRes = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "assistants.getAssistant",
+      { assistantId: meta.id },
+      signal,
+    );
+    const record = (detailRes.status === 200 && detailRes.data) ? detailRes.data : cached ?? meta;
+    const dir = `agents/${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
+
+    if (options.includeRawJson) {
+      files.push({
+        path: `${dir}/agent.raw.json`,
+        content: JSON.stringify(record, null, 2) + "\n",
+      });
+    }
+    const instruction =
+      typeof (record as { instruction?: unknown }).instruction === "string"
+        ? (record as { instruction: string }).instruction
+        : "";
+    if (options.includeMarkdown) {
+      const desc =
+        typeof (record as { description?: unknown }).description === "string"
+          ? (record as { description: string }).description
+          : "";
+      files.push({
+        path: `${dir}/instructions.md`,
+        content: [
+          `# ${meta.title}`,
+          "",
+          desc ? `> ${desc}\n` : "",
+          instruction || "_No instructions returned for this agent._",
+          "",
+        ].join("\n"),
+      });
+    }
+    return files;
+  }
+}
+
+class LangdockWorkflowsAdapter implements EntityAdapter {
+  readonly id: EntityModuleId = "workflows";
+  readonly label = "Workflows (Full Graphs)";
+  readonly tier = 2 as const;
+
+  constructor(private readonly queue: RequestQueue) {}
+
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    const res = await trpcQuery<WorkflowSummary[]>(
+      this.queue,
+      "workflows.getDraftWorkflows",
+      undefined,
+      signal,
+    );
+    if (res.status === 200) {
+      const count = Array.isArray(res.data) ? res.data.length : 0;
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "available",
+        detail: `OK (${count} draft workflows + shared workflows).`,
+        httpStatus: 200,
+      };
+    }
+    return {
+      moduleId: this.id,
+      label: this.label,
+      status: "unavailable",
+      detail: `HTTP ${res.status}`,
+      httpStatus: res.status,
+    };
+  }
+
+  async list(signal?: AbortSignal): Promise<EntityItemMeta[]> {
+    const [drafts, shared] = [
+      await trpcQuery<WorkflowSummary[]>(this.queue, "workflows.getDraftWorkflows", undefined, signal),
+      await trpcQuery<WorkflowSummary[]>(this.queue, "workflows.getSharedWorkflows", undefined, signal),
+    ];
+    const combined = [
+      ...(Array.isArray(drafts.data) ? drafts.data : []),
+      ...(Array.isArray(shared.data) ? shared.data : []),
+    ];
+    const seen = new Set<string>();
+    const out: EntityItemMeta[] = [];
+    for (const w of combined) {
+      if (!w?.id || seen.has(w.id)) continue;
+      seen.add(w.id);
+      out.push({
+        id: w.id,
+        title: w.name || "Untitled Workflow",
+        updatedAt: w.updatedAt,
+      });
+    }
+    return out;
+  }
+
+  async exportItem(
+    meta: EntityItemMeta,
+    _options: ExportOptions,
+    signal?: AbortSignal,
+  ): Promise<ExportFileEntry[]> {
+    const res = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "workflows.getWorkflow",
+      { workflowId: meta.id },
+      signal,
+    );
+    if (res.status !== 200 || !res.data) {
+      throw new Error(`Failed to fetch workflow detail (HTTP ${res.status})`);
+    }
+    const name = `${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}.json`;
+    return [
+      {
+        path: `workflows/${name}`,
+        content: JSON.stringify(res.data, null, 2) + "\n",
+      },
+    ];
+  }
+}
+
+class LangdockPromptsAdapter implements EntityAdapter {
+  readonly id: EntityModuleId = "prompts";
+  readonly label = "Prompt Library (Markdown & JSON)";
+  readonly tier = 2 as const;
+
+  constructor(private readonly queue: RequestQueue) {}
+
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    const res = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "prompt.getPrompts",
+      undefined,
+      signal,
+    );
+    if (res.status === 200 && res.data && typeof res.data === "object") {
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "available",
+        detail: `OK (${Object.keys(res.data).length} prompt groups).`,
+        httpStatus: 200,
+      };
+    }
+    return {
+      moduleId: this.id,
+      label: this.label,
+      status: "unavailable",
+      detail: `HTTP ${res.status}`,
+      httpStatus: res.status,
+    };
+  }
+
+  async list(): Promise<EntityItemMeta[]> {
+    return [{ id: "prompt-library", title: "Prompt Library" }];
+  }
+
+  async exportItem(
+    _meta: EntityItemMeta,
+    options: ExportOptions,
+    signal?: AbortSignal,
+  ): Promise<ExportFileEntry[]> {
+    const res = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "prompt.getPrompts",
+      undefined,
+      signal,
+    );
+    if (res.status !== 200 || !res.data) {
+      throw new Error(`Failed to fetch prompts (HTTP ${res.status})`);
+    }
+    const files: ExportFileEntry[] = [];
+    if (options.includeRawJson) {
+      files.push({
+        path: "prompts/prompts.raw.json",
+        content: JSON.stringify(res.data, null, 2) + "\n",
+      });
+    }
+    if (options.includeMarkdown) {
+      for (const [group, rawItems] of Object.entries(res.data)) {
+        if (!Array.isArray(rawItems)) continue;
+        const used = new Set<string>();
+        const groupDir = sanitizeFilename(group, 48);
+        for (const p of rawItems as Array<{
+          id?: string;
+          title?: string;
+          name?: string;
+          prompt?: string;
+          content?: string;
+          text?: string;
+        }>) {
+          const title = p.title || p.name || p.id || "prompt";
+          const body = p.prompt || p.content || p.text || JSON.stringify(p, null, 2);
+          const fileName = deduplicateFilename(`${sanitizeFilename(title, 60)}.md`, used);
+          files.push({
+            path: `prompts/${groupDir}/${fileName}`,
+            content: `# ${title}\n\n${body}\n`,
+          });
+        }
+      }
+    }
+    return files;
+  }
+}
+
+class LangdockMeetingsAdapter implements EntityAdapter {
+  readonly id: EntityModuleId = "meetings";
+  readonly label = "Meetings (Notes & Transcripts)";
+  readonly tier = 3 as const;
+  readonly featureFlagged = true;
+
+  constructor(private readonly queue: RequestQueue) {}
+
+  async probe(signal?: AbortSignal): Promise<ProbeResult> {
+    const access = await getProductAccessSet(this.queue, signal);
+    if (!access.has("meetings")) {
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "unavailable",
+        featureFlagged: true,
+        detail: "Meetings is not enabled in your workspace.",
+      };
+    }
+    const res = await trpcQuery<{ items?: MeetingSummary[] }>(
+      this.queue,
+      "meetings.list",
+      { limit: 1, ownedOnly: true, direction: "forward" },
+      signal,
+    );
+    if (res.status === 200) {
+      return {
+        moduleId: this.id,
+        label: this.label,
+        status: "available",
+        featureFlagged: true,
+        detail: "OK (notes and transcripts enabled).",
+        httpStatus: 200,
+      };
+    }
+    return {
+      moduleId: this.id,
+      label: this.label,
+      status: "unavailable",
+      featureFlagged: true,
+      detail: `HTTP ${res.status}`,
+      httpStatus: res.status,
+    };
+  }
+
+  async list(signal?: AbortSignal, limitHint?: number): Promise<EntityItemMeta[]> {
+    const items: EntityItemMeta[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+
+    while (true) {
+      if (limitHint && items.length >= limitHint) break;
+      const res: {
+        status: number;
+        data: { items?: MeetingSummary[]; nextCursor?: string | null } | null;
+        raw: unknown;
+      } = await trpcQuery(
+        this.queue,
+        "meetings.list",
+        { limit: 25, ownedOnly: true, direction: "forward", ...(cursor ? { cursor } : {}) },
+        signal,
+      );
+      if (res.status !== 200 || !res.data?.items) break;
+      let added = 0;
+      for (const m of res.data.items) {
+        if (!m?.id || seen.has(m.id)) continue;
+        seen.add(m.id);
+        items.push({
+          id: m.id,
+          title: m.title || "Untitled Meeting",
+          createdAt: m.startedAt,
+          updatedAt: m.updatedAt ?? m.startedAt,
+        });
+        added += 1;
+        if (limitHint && items.length >= limitHint) break;
+      }
+      const next: string | undefined = res.data.nextCursor ?? undefined;
+      if (!next || next === cursor || added === 0) break;
+      cursor = next;
+    }
+    return items;
+  }
+
+  async exportItem(
+    meta: EntityItemMeta,
+    options: ExportOptions,
+    signal?: AbortSignal,
+  ): Promise<ExportFileEntry[]> {
+    const files: ExportFileEntry[] = [];
+    const detail = await trpcQuery<Record<string, unknown>>(
+      this.queue,
+      "meetings.get",
+      { meetingId: meta.id },
+      signal,
+    );
+    const notes = await trpcQuery<{ content?: string }>(
+      this.queue,
+      "meetings.getEnhancedNotes",
+      { meetingId: meta.id },
+      signal,
+    );
+    const transcript = await trpcQuery<MeetingTranscript>(
+      this.queue,
+      "meetings.getTranscript",
+      { meetingId: meta.id },
+      signal,
+    );
+
+    const datePrefix = (meta.createdAt || meta.updatedAt || new Date().toISOString()).slice(0, 10);
+    const dir = `meetings/${datePrefix}_${sanitizeFilename(meta.title, 60)}_${meta.id.slice(0, 8)}`;
+
+    if (options.includeRawJson) {
+      files.push({
+        path: `${dir}/meeting.raw.json`,
+        content:
+          JSON.stringify(
+            {
+              meeting: detail.data,
+              enhancedNotes: notes.data,
+              transcript: transcript.data,
+            },
+            null,
+            2,
+          ) + "\n",
+      });
+    }
+
+    if (options.includeMarkdown && notes.data?.content) {
+      files.push({
+        path: `${dir}/notes.md`,
+        content: `# ${meta.title}\n\n${notes.data.content}\n`,
+      });
+    }
+
+    if (options.includeMarkdown && Array.isArray(transcript.data?.segments)) {
+      const names = transcript.data.speakerNames ?? {};
+      const lines = [`# Transcript: ${meta.title}`, ""];
+      for (const seg of transcript.data.segments) {
+        const speaker =
+          (seg.speakerId && names[seg.speakerId]) ||
+          seg.speaker ||
+          seg.speakerId ||
+          "Speaker";
+        if (seg.text) {
+          lines.push(`**${speaker}:** ${seg.text}`, "");
+        }
+      }
+      files.push({ path: `${dir}/transcript.md`, content: lines.join("\n") });
+    }
+
     return files;
   }
 }
@@ -716,65 +1288,10 @@ export function createDefaultLangdockRegistry(
   registry.register(new LangdockProjectsAdapter(queue));
   registry.register(new LangdockSkillsAdapter(queue));
   registry.register(new LangdockLibraryAdapter(queue));
-  registry.register(
-    new SimpleJsonCollectionAdapter(
-      "knowledge",
-      "Knowledge Bases (Metadata)",
-      2,
-      queue,
-      "knowledgeFolder.getKnowledgeFolders",
-      undefined,
-      "knowledge-bases/folders.json",
-    ),
-  );
-  registry.register(
-    new SimpleJsonCollectionAdapter(
-      "agents",
-      "Agents / Assistants",
-      2,
-      queue,
-      "assistants.searchAssistantsForUser",
-      {
-        limit: 64,
-        query: "",
-        includeUnnamedAgents: false,
-        filter: null,
-        orderBy: { uniqueUsers: "desc" },
-        includeTemplates: false,
-        labelIds: null,
-        createdByUserIds: null,
-        createdAtFrom: null,
-        createdAtTo: null,
-        integrationIds: null,
-        sharedWithWorkspace: null,
-        sharedWithGroupIds: null,
-        direction: "forward",
-      },
-      "agents/agents.json",
-    ),
-  );
-  registry.register(
-    new SimpleJsonCollectionAdapter(
-      "workflows",
-      "Workflows",
-      2,
-      queue,
-      "workflows.getDraftWorkflows",
-      undefined,
-      "workflows/drafts.json",
-    ),
-  );
-  registry.register(
-    new SimpleJsonCollectionAdapter(
-      "prompts",
-      "Prompt Library",
-      2,
-      queue,
-      "prompt.getPrompts",
-      undefined,
-      "prompts/prompts.json",
-    ),
-  );
+  registry.register(new LangdockAgentsAdapter(queue));
+  registry.register(new LangdockWorkflowsAdapter(queue));
+  registry.register(new LangdockPromptsAdapter(queue));
+  registry.register(new LangdockKnowledgeAdapter(queue));
   registry.register(
     new SimpleJsonCollectionAdapter(
       "automations",
@@ -786,19 +1303,7 @@ export function createDefaultLangdockRegistry(
       "automations/scheduled-tasks.json",
     ),
   );
-  registry.register(
-    new SimpleJsonCollectionAdapter(
-      "meetings",
-      "Meetings (Notes & Transcripts)",
-      3,
-      queue,
-      "meetings.list",
-      { limit: 25, ownedOnly: true, direction: "forward" },
-      "meetings/meetings.json",
-      true,
-      "meetings",
-    ),
-  );
+  registry.register(new LangdockMeetingsAdapter(queue));
   registry.register(
     new SimpleJsonCollectionAdapter(
       "apps",

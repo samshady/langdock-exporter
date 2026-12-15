@@ -1,5 +1,6 @@
 import type {
   EntityAdapter,
+  EntityItemMeta,
   EntityModuleId,
   ExportErrorRecord,
   ExportFileEntry,
@@ -10,10 +11,12 @@ import type {
   ProbeResult,
   SyncIndex,
 } from "./types.js";
+import { isFatalFileSystemError } from "../packaging/folder.js";
 
 export interface RunExportCallbacks {
   onProgress?: (progress: ExportProgress) => void;
   onFile?: (file: ExportFileEntry) => Promise<void> | void;
+  onSyncCheckpoint?: (index: SyncIndex) => Promise<void> | void;
 }
 
 export interface RunExportResult {
@@ -76,10 +79,14 @@ export class ExporterRegistry {
     const moduleSummaries: ExportModuleSummary[] = [];
     const errors: ExportErrorRecord[] = [];
     let cancelled = false;
+    let abortedByFatalError: string | undefined;
+
+    const sinceMs = options.sinceIso ? Date.parse(options.sinceIso) : Number.NaN;
+    const hasSinceFilter = Number.isFinite(sinceMs);
 
     for (const moduleId of options.modules) {
-      if (signal?.aborted) {
-        cancelled = true;
+      if (signal?.aborted || abortedByFatalError) {
+        cancelled = Boolean(signal?.aborted);
         break;
       }
 
@@ -117,34 +124,56 @@ export class ExporterRegistry {
         continue;
       }
 
-      callbacks.onProgress?.({
-        phase: "listing",
-        moduleId,
-        completed: 0,
-        total: 0,
-        message: `Listing ${adapter.label}...`,
-      });
+      let uniqueItems: EntityItemMeta[];
 
-      const limitHint =
-        !options.currentEntityId &&
-        options.maxItemsPerModule &&
-        options.maxItemsPerModule > 0
-          ? options.maxItemsPerModule
-          : undefined;
-      let listedItems = await adapter.list(signal, limitHint);
-      if (options.currentEntityId) {
-        listedItems = listedItems.filter(
-          (item) => item.id === options.currentEntityId,
-        );
+      // Fast path for "Export Current Chat / Current Project": skip full list pagination!
+      if (options.currentEntityId && options.modules.length === 1) {
+        uniqueItems = [
+          {
+            id: options.currentEntityId,
+            title: options.currentEntityId,
+          },
+        ];
+      } else {
+        callbacks.onProgress?.({
+          phase: "listing",
+          moduleId,
+          completed: 0,
+          total: 0,
+          message: `Listing ${adapter.label}...`,
+        });
+
+        const limitHint =
+          !options.currentEntityId &&
+          !hasSinceFilter &&
+          options.maxItemsPerModule &&
+          options.maxItemsPerModule > 0
+            ? options.maxItemsPerModule
+            : undefined;
+
+        let listedItems = await adapter.list(signal, limitHint);
+        if (options.currentEntityId) {
+          listedItems = listedItems.filter(
+            (item) => item.id === options.currentEntityId,
+          );
+        }
+
+        if (hasSinceFilter) {
+          listedItems = listedItems.filter((item) => {
+            const ts = item.updatedAt || item.createdAt;
+            if (!ts) return true; // Keep undated items rather than silently dropping
+            const itemMs = Date.parse(ts);
+            return !Number.isFinite(itemMs) || itemMs >= sinceMs;
+          });
+        }
+
+        const seen = new Set<string>();
+        uniqueItems = listedItems.filter((item) => {
+          if (seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        });
       }
-
-      // Deduplicate by ID to guard against pagination drift.
-      const seen = new Set<string>();
-      const uniqueItems = listedItems.filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      });
 
       const cappedItems =
         options.maxItemsPerModule && options.maxItemsPerModule > 0
@@ -165,6 +194,8 @@ export class ExporterRegistry {
         continue;
       }
 
+      let rollingAvgMs = 0;
+
       for (let i = 0; i < cappedItems.length; i += 1) {
         if (signal?.aborted) {
           cancelled = true;
@@ -178,6 +209,7 @@ export class ExporterRegistry {
         const prev = nextIndex[indexKey];
         if (
           options.incremental &&
+          !options.currentEntityId &&
           prev &&
           item.updatedAt &&
           prev.updatedAt === item.updatedAt
@@ -193,14 +225,20 @@ export class ExporterRegistry {
           continue;
         }
 
+        const remaining = cappedItems.length - i;
+        const etaSeconds =
+          rollingAvgMs > 0 ? Math.max(1, Math.round((rollingAvgMs * remaining) / 1000)) : undefined;
+
         callbacks.onProgress?.({
           phase: "exporting",
           moduleId,
           completed: i + 1,
           total: cappedItems.length,
           message: `Exporting ${adapter.label} (${i + 1}/${cappedItems.length}): ${item.title}`,
+          etaSeconds,
         });
 
+        const itemStart = Date.now();
         try {
           const files = await adapter.exportItem(item, options, signal);
           for (const file of files) {
@@ -212,9 +250,23 @@ export class ExporterRegistry {
             files: files.map((f) => f.path),
           };
           summary.exported += 1;
+          // Persist checkpoint after every succeeded item so a browser crash or cancel resumes cleanly.
+          await callbacks.onSyncCheckpoint?.(nextIndex);
+
+          const elapsed = Date.now() - itemStart;
+          rollingAvgMs = rollingAvgMs === 0 ? elapsed : rollingAvgMs * 0.7 + elapsed * 0.3;
         } catch (err) {
           if (signal?.aborted) {
             cancelled = true;
+            break;
+          }
+          if (isFatalFileSystemError(err)) {
+            abortedByFatalError = err instanceof Error ? err.message : String(err);
+            errors.push({
+              moduleId,
+              itemId: item.id,
+              message: `Fatal storage error: ${abortedByFatalError}`,
+            });
             break;
           }
           summary.failed += 1;
@@ -234,6 +286,7 @@ export class ExporterRegistry {
       finishedAt: new Date().toISOString(),
       dryRun: options.dryRun,
       cancelled,
+      abortedByFatalError,
       appRelease,
       modules: moduleSummaries,
       errors,
@@ -243,7 +296,11 @@ export class ExporterRegistry {
       phase: cancelled ? "cancelled" : "done",
       completed: 1,
       total: 1,
-      message: cancelled ? "Export cancelled." : "Export complete.",
+      message: abortedByFatalError
+        ? `Stopped on storage error: ${abortedByFatalError}`
+        : cancelled
+          ? "Export cancelled."
+          : "Export complete.",
     });
 
     return { report, syncIndex: nextIndex };
