@@ -44,7 +44,6 @@ Not affiliated with, endorsed by, or officially connected to Langdock GmbH. Dist
 | :--- | :--- |
 | `host_permissions`: `https://app.langdock.com/*` | Required to run the read-only content script on the user's open Langdock tab and perform same-origin HTTP GET requests to read the user's authorized chats, projects, files, and workspace assets. No other domains are requested or reachable. |
 | `sidePanel` (Chromium) / `sidebar_action` (Firefox) | Renders the persistent Side Panel / Sidebar user interface so the user can trigger exports and watch progress without interrupting long-running backups when switching tabs. |
-| `downloads` | Saves the locally generated `.zip` backup archive (and optional diagnostic report JSON) directly to the user's Downloads folder. |
 | `storage` | Persists the user's local preferences (default save method, date range, raw JSON toggle) and the most recent export summary between the Side Panel and the Settings page. |
 | `unlimitedStorage` | Stores local incremental sync checkpoints (`itemId -> updatedAt`) in `chrome.storage.local` so repeat backups of 500 to 2,000+ chats skip unchanged items without hitting the default 10 MB quota. |
 | Remote code declaration | **No remote code is used.** All code, UI icons, and the ZIP library (`fflate`) are bundled offline inside the extension package, and `content_security_policy` restricts `script-src` to `'self'`. |

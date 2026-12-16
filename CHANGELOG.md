@@ -7,13 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- `SHA256SUMS.txt` checksum generation in `scripts/package.mjs`.
-- `SECURITY.md`, `CONTRIBUTING.md`, structured YAML issue forms (including `langdock-breakage.yml` with privacy redaction check), `.github/release.yml`, monthly grouped `.github/dependabot.yml` with 7-day cooldown, `.editorconfig`, `.gitattributes`, `.nvmrc`, and `store/assets/social-preview-1280x640.png`.
-- Bilingual German (`de`) store listing copy in `store/STORE-LISTING.md` and restore feasibility roadmap in `docs/ROADMAP-RESTORE-AND-IMPORT.md`.
+## [1.0.1] - 2026-12-16
 
 ### Changed
-- Hardened GitHub Actions CI with `permissions: contents: read`, `persist-credentials: false`, PR `concurrency` cancel-in-progress, SHA-pinned actions, and pinned `web-ext@10.10.0` AMO linting.
+- Removed unused `downloads` manifest permission from both Chrome/Edge and Firefox builds (ZIP and report downloads use standard browser Blob anchor downloads, requiring zero extra browser permissions).
+- Added `SHA256SUMS.txt` checksum generation, SHA-pinned read-only CI (`web-ext@10.10.0` lint), Dependabot 7-day cooldown, `SECURITY.md`, `CONTRIBUTING.md`, YAML issue forms, dotfiles, and bilingual German store copy.
 
 ## [1.0.0] - 2026-12-15
 
@@ -40,5 +38,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Initial MV3 scaffold, `safeGet` hard `GET`-only guard, `RequestQueue`, `ExporterRegistry`, Markdown formatter, dual Chrome/Edge and Firefox manifests, research archive, and initial unit tests.
 
-[Unreleased]: https://github.com/samshady/langdock-exporter/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/samshady/langdock-exporter/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/samshady/langdock-exporter/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/samshady/langdock-exporter/releases/tag/v1.0.0
