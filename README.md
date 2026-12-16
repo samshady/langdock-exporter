@@ -1,5 +1,6 @@
 # Data Exporter for Langdock
 
+[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/jilpcgjecjhiicpegnnbbdlpjihbcibl?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl)
 [![CI](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/samshady/langdock-exporter)](https://github.com/samshady/langdock-exporter/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -49,9 +50,14 @@ This extension fills that gap cleanly:
 | **Meetings** | Optional | `notes.md` (enhanced notes) + `transcript.md` (speaker-labeled) + `meeting.raw.json` | Auto-skipped if `"meetings"` is not in `auth.getUserProductAccess` |
 | **Apps** | Optional | `apps/apps.json` | Auto-skipped if `"apps"` is not rolled out to your account |
 
-## Installation (Local / Unpacked)
+## Installation
 
-### Build From Source
+### Browser Stores (Recommended)
+
+- **Chrome, Brave, Edge, Vivaldi, Opera, Arc:** [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl)
+- **Microsoft Edge Add-ons & Firefox Add-ons (AMO):** Submitted and currently in store review.
+
+### Build From Source (Local / Unpacked)
 
 ```bash
 npm install
