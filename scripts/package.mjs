@@ -99,7 +99,6 @@ const sourceFiles = [
   "PRIVACY.md",
   "CHANGELOG.md",
   "SOURCE-BUILD.md",
-  "DESIGN.md",
 ];
 
 const sourceEntries = {};

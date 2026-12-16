@@ -9,9 +9,9 @@
 A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Bases, Skill ZIP bundles, Agents, Workflows, Prompts, Scheduled Tasks, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, 32 MB Blob-spilling streaming ZIP archives, or direct local folder / vault sync.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="store/assets/screenshot-2-thispage-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="store/assets/screenshot-1-sidepanel-light.png" />
-  <img alt="Data Exporter for Langdock Side Panel" src="store/assets/screenshot-1-sidepanel-light.png" />
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/thispage-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/sidepanel-light.png" />
+  <img alt="Data Exporter for Langdock Side Panel" src="docs/screenshots/sidepanel-light.png" />
 </picture>
 
 ## Why This Exists
@@ -74,26 +74,15 @@ npm run package        # Validates manifests and writes store-ready ZIPs + AMO s
 3. For full backups: switch to **Full Backup**, pick categories (`Recommended`, `All`, or individual rows), optionally expand **Export options** for Date range or **Only export new or changed items**, and click the footer CTA.
 4. Click `?` or **How it works** for plain-English FAQs and IT verification details, or click the gear icon for **General**, **Advanced** (item limits), and **Diagnostics** (connection check and last export report).
 
-## Documentation Index
+## Documentation
 
-- [DESIGN.md](DESIGN.md) - Art direction, Light/Dark tokens, typography scale, motion & accessibility contract
-- [CHANGELOG.md](CHANGELOG.md) - Release history
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture, streaming Port protocol, and safety invariants
+- [docs/ROADMAP-RESTORE-AND-IMPORT.md](docs/ROADMAP-RESTORE-AND-IMPORT.md) - Restore & re-import feasibility by category (keeping the browser extension strictly read-only)
 - [PRIVACY.md](PRIVACY.md) - Zero-collection local-only privacy policy
 - [SECURITY.md](SECURITY.md) - Security model and private vulnerability reporting
 - [CONTRIBUTING.md](CONTRIBUTING.md) - Local dev setup and non-negotiable read-only invariants
 - [SOURCE-BUILD.md](SOURCE-BUILD.md) - Reproducible build instructions for store and IT reviewers
-- [store/STORE-LISTING.md](store/STORE-LISTING.md) - Ready-to-paste Edge Add-ons, Chrome Web Store, and Firefox AMO metadata, permission justifications, and sanitized visual assets (`store/assets/`)
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) - Technical architecture, streaming Port protocol, and safety invariants
-- [docs/PHASE-0-VERIFIED-SCHEMAS.md](docs/PHASE-0-VERIFIED-SCHEMAS.md) - Live-verified read-only tRPC and storage endpoints (`v7.29.36`)
-- [docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md](docs/PHASE-0-DEVTOOLS-CAPTURE-GUIDE.md) - How to re-verify endpoints if a future Langdock release changes schemas
-- [docs/TESTING-WITHOUT-TEST-WORKSPACE.md](docs/TESTING-WITHOUT-TEST-WORKSPACE.md) - 4-layer safety & testing workflow on a live account without a staging workspace
-- [docs/RESEARCH-LANGDOCK-SURFACE.md](docs/RESEARCH-LANGDOCK-SURFACE.md) - Audit of Langdock's public OpenAPI, Compliance API, native exports, ToS, and web stack
-- [docs/RESEARCH-EXPORTER-PATTERNS.md](docs/RESEARCH-EXPORTER-PATTERNS.md) - Architecture survey of open-source AI chat exporters
-- [docs/RESEARCH-CLONED-EXPORTERS.md](docs/RESEARCH-CLONED-EXPORTERS.md) - Code-level teardown of `pionxzh/chatgpt-exporter`, `wanda1416/ai-chat-exporter`, and `Laumss/loominary`
-- [docs/RESEARCH-EXTENSION-UX.md](docs/RESEARCH-EXTENSION-UX.md) - Narrow Side Panel UX guidelines and case studies (Obsidian Web Clipper, Bitwarden, 1Password, Raindrop, Readwise, NN/g)
-- [docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md](docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md) - Plain-language UX writing, category ordering, and Side Panel vs full-tab Options/FAQ information architecture
-- [docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md](docs/RESEARCH-DISTRIBUTION-AND-COMPLIANCE.md) - Store publishing (Edge Add-ons, CWS, Firefox AMO), enterprise IT/Intune policies, and GDPR/EU Data Act compliance
-- [docs/ROADMAP-RESTORE-AND-IMPORT.md](docs/ROADMAP-RESTORE-AND-IMPORT.md) - Restore & re-import feasibility by category (keeping the browser extension strictly read-only)
+- [CHANGELOG.md](CHANGELOG.md) - Release history
 
 ## License
 

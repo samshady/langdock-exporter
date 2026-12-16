@@ -56,8 +56,6 @@ Dual Flat-Memory Delivery:
 
 ## 4. Two-Surface UX Architecture (Side Panel + Full-Tab Options)
 
-See [DESIGN.md](../DESIGN.md), [docs/RESEARCH-EXTENSION-UX.md](RESEARCH-EXTENSION-UX.md), and [docs/RESEARCH-UX-COPY-AND-INFO-PAGE.md](RESEARCH-UX-COPY-AND-INFO-PAGE.md) for the complete UI/UX specification:
-
 - **Daily Side Panel (`100dvh`, zero jargon):** `44px` sticky header (`?` Help + gear Settings), `This Page` | `Full Backup` segmented switcher, 11 frequency-ordered category rows (`Recommended | All | None`), collapsed `Export options` (Date range + `Only export new or changed items`), and `68px` sticky footer with an upward split save menu (`Download as ZIP` | `Save to a folder` | `Preview item counts`) + `Read-only & private. How it works` footer.
 - **Full-Tab Settings, Help & Diagnostics (`options.html`, `open_in_tab: true`):** 2-column responsive layout (`General`, `Advanced`, `How It Works & Privacy`, `Diagnostics`) synced live with the Side Panel via `src/shared/prefs.ts` (`chrome.storage.local` + `onChanged`). Holds set-once format defaults, item limits, plain-English FAQs, IT security verification details, live workspace connection check, and last export report JSON.
 - **Resilience to Host Churn:** Zero DOM injection into Langdock's React tree; Diagnostics connection check shows per-category availability; unknown message part types fall back cleanly to fenced JSON in Markdown and untouched raw JSON.

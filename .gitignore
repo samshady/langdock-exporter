@@ -11,3 +11,10 @@ coverage/
 fixtures/live/
 *.har
 .DS_Store
+
+# Internal planning, research memos, design notes, and store submission prep (kept local)
+DESIGN.md
+store/
+docs/RESEARCH-*.md
+docs/PHASE-0-*.md
+docs/TESTING-WITHOUT-TEST-WORKSPACE.md
