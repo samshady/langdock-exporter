@@ -1,6 +1,7 @@
 # Data Exporter for Langdock
 
 [![Chrome Web Store](https://img.shields.io/chrome-web-store/v/jilpcgjecjhiicpegnnbbdlpjihbcibl?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl)
+[![Firefox Add-ons](https://img.shields.io/amo/v/data-exporter-for-langdock?label=Firefox%20Add-ons&logo=firefox&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/data-exporter-for-langdock/)
 [![CI](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/samshady/langdock-exporter)](https://github.com/samshady/langdock-exporter/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -55,7 +56,8 @@ This extension fills that gap cleanly:
 ### Browser Stores (Recommended)
 
 - **Chrome, Brave, Edge, Vivaldi, Opera, Arc:** [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl)
-- **Microsoft Edge Add-ons & Firefox Add-ons (AMO):** Submitted and currently in store review.
+- **Firefox:** [Install from Firefox Add-ons (AMO)](https://addons.mozilla.org/en-US/firefox/addon/data-exporter-for-langdock/)
+- **Microsoft Edge Add-ons:** Submitted and currently in store review.
 
 ### Build From Source (Local / Unpacked)
 
