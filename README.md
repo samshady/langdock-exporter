@@ -1,8 +1,5 @@
 # Data Exporter for Langdock
 
-[![Chrome Web Store](https://img.shields.io/chrome-web-store/v/jilpcgjecjhiicpegnnbbdlpjihbcibl?label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl)
-[![Microsoft Edge Add-ons](https://img.shields.io/badge/Edge%20Add--ons-v1.0.1-0078D7?logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/data-exporter-for-langdoc/bhcjpgenclbcfiocplhobmambkndblnp)
-[![Firefox Add-ons](https://img.shields.io/amo/v/data-exporter-for-langdock?label=Firefox%20Add-ons&logo=firefox&logoColor=white)](https://addons.mozilla.org/en-US/firefox/addon/data-exporter-for-langdock/)
 [![CI](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/samshady/langdock-exporter/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/samshady/langdock-exporter)](https://github.com/samshady/langdock-exporter/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -10,6 +7,12 @@
 > **Independent open-source project.** Not affiliated with, endorsed by, or officially connected to Langdock GmbH.
 
 A **100% local-first, strictly read-only** Manifest V3 browser extension for exporting your own authorized data from [Langdock](https://app.langdock.com) (chats, Canvas documents, attachments, Projects, Library folders, Knowledge Bases, Skill ZIP bundles, Agents, Workflows, Prompts, Scheduled Tasks, Meetings, and optional Apps) into Obsidian-ready Markdown, lossless JSON, 32 MB Blob-spilling streaming ZIP archives, or direct local folder / vault sync.
+
+<p>
+  <a href="https://chromewebstore.google.com/detail/data-exporter-for-langdoc/jilpcgjecjhiicpegnnbbdlpjihbcibl"><img alt="Install for Chrome, Brave, Vivaldi, Opera, Arc" src="https://img.shields.io/chrome-web-store/v/jilpcgjecjhiicpegnnbbdlpjihbcibl?style=for-the-badge&label=Chrome%20Web%20Store&logo=googlechrome&logoColor=white&color=1d4ed8" /></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/data-exporter-for-langdoc/bhcjpgenclbcfiocplhobmambkndblnp"><img alt="Install for Microsoft Edge" src="https://img.shields.io/badge/Edge%20Add--ons-v1.0.1-0078D7?style=for-the-badge&logo=microsoftedge&logoColor=white" /></a>
+  <a href="https://addons.mozilla.org/en-US/firefox/addon/data-exporter-for-langdock/"><img alt="Install for Firefox" src="https://img.shields.io/amo/v/data-exporter-for-langdock?style=for-the-badge&label=Firefox%20Add-ons&logo=firefox&logoColor=white&color=FF7139" /></a>
+</p>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/thispage-dark.png" />
